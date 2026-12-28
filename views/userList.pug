@@ -1,41 +1,115 @@
 extends layout
 
 block scripts
+  link(rel="stylesheet" href="/dist/css/userList.css")
   script(src="/dist/js/userList.js")
+
+mixin stat(label, count, days)
+  div.col-6.col-md-4.col-lg.mb-3
+    if days
+      - const on = filters.active === days;
+      a.user-stat.card(href=listURL({ active: on ? "" : days }) class=(on ? "active" : "") aria-current=(on ? "true" : false))
+        span.user-stat-count= count.toLocaleString("en")
+        span= label
+    else
+      div.user-stat.card
+        span.user-stat-count= count.toLocaleString("en")
+        span= label
+
+mixin sortHeader(label, field)
+  - const current = filters.sortby === field;
+  th(scope="col" aria-sort=(current ? (filters.order === 1 ? "ascending" : "descending") : false))
+    a.text-nowrap(href=listURL({ sortby: field, order: current ? -filters.order : (["lastActive", "lastLogin", "joined"].includes(field) ? -1 : 1) }))
+      = label
+      if current
+        = filters.order === 1 ? " ▲" : " ▼"
+
+mixin date(value)
+  if value
+    span.text-nowrap(title=value.toISOString().replace("T", " ").slice(0, 16) + " UTC")= fromNow(value)
+  else
+    span.text-muted Never recorded
+
+mixin badgeSwitch(u, badge)
+  - const owned = u.badges.find(b => b.name === badge);
+  div.custom-control.custom-switch.text-nowrap
+    input.custom-control-input.badge-switch(type="checkbox" id=`${badge}-${u.id}` data-badge=badge checked=!!owned)
+    label.custom-control-label(for=`${badge}-${u.id}`)= badgeLabels[badge]
 
 block content
   div.container
-    h1 User List
-    div.card.card-body
-      p Updating supporter status? Might as well use MongoDB Compass.<br>- Or -<br>Format the support status as JSON.
-      form.form-inline.mb-3
-        select.custom-select.mr-3(name="sortby")
-          option(value="") registration date
-          option(value="name") name
-          option(value="email") email
-          option(value="supportStatus") supportStatus
-        div.custom-control.custom-radio.custom-control-inline
-          input#ascending.custom-control-input(type="radio" name="order" value="1")
-          label.custom-control-label(for="ascending") Ascending
-        div.custom-control.custom-radio.custom-control-inline
-          input#descending.custom-control-input(type="radio" name="order" value="-1")
-          label.custom-control-label(for="descending") Descending
-        input(type="submit" value="Go")
-      table(class="table table-hover table-responsive-sm")
-        thead
-          tr
-            th(scope="col") Name
-            th(scope="col") Email
-            th(scope="col") Supporter Status
-        tbody
-          each u in userList.users
-            tr
-              td #{u.info.name}
-              td #{u.info.email}
-              td(id=u.info.name)
-                input(class="form-control" type="text" name="support" value=u.info.supportStatus)
-      nav(aria-label="user table navigation")
-        ul(class="pagination justify-content-center flex-wrap")
+    h1= title
 
-  script.
-    const tableData = !{JSON.stringify(userList)};
+    h2.h5 Active within the last…
+    div.row
+      +stat("24 hours", stats.active1, 1)
+      +stat("7 days", stats.active7, 7)
+      +stat("30 days", stats.active30, 30)
+      +stat("90 days", stats.active90, 90)
+    h2.h5 All users
+    div.row
+      +stat("Total", stats.total)
+      +stat("Joined in the last 30 days", stats.new30)
+      +stat("Supporters", stats.supporters)
+
+    div.card.card-body
+      form.form-row.mb-3(method="get")
+        input(type="hidden" name="sortby" value=filters.sortby)
+        input(type="hidden" name="order" value=filters.order)
+        div.col-md.mb-2
+          input.form-control(type="search" name="search" value=filters.search placeholder="Name or email" aria-label="Search by name or email")
+        div.col-md-auto.mb-2
+          select.custom-select(name="badge" aria-label="Filter by badge")
+            option(value="") Any badge
+            each label, badge in badgeLabels
+              option(value=badge selected=(filters.badge === badge))= label
+        div.col-md-auto.mb-2
+          select.custom-select(name="active" aria-label="Filter by last active")
+            option(value="") Active any time
+            each label, days in { 1: "Active in 24 hours", 7: "Active in 7 days", 30: "Active in 30 days", 90: "Active in 90 days" }
+              option(value=days selected=(filters.active === Number(days)))= label
+        div.col-md-auto.mb-2
+          button.btn.btn-primary.mr-2(type="submit") Search
+          a.btn.btn-outline-secondary(href="/userList") Reset
+
+      p.text-muted.mb-2
+        = total.toLocaleString("en") + (total === 1 ? " user" : " users")
+        | . Badge changes save right away.
+
+      if users.length === 0
+        p.text-center.my-4 No users match.
+      else
+        div.table-responsive
+          table#userTable.table
+            thead
+              tr
+                +sortHeader("User", "name")
+                +sortHeader("Last active", "lastActive")
+                +sortHeader("Last login", "lastLogin")
+                +sortHeader("Joined", "joined")
+                th(scope="col") Badges
+            tbody
+              each u in users
+                tr(data-id=u.id data-name=u.name)
+                  td
+                    a(href=`/${encodeURIComponent(u.name)}/profile`)= u.name
+                    if u.type !== "User"
+                      span.badge.badge-primary.ml-2= u.type
+                    div.small.text-muted= u.email || "No email"
+                  td: +date(u.lastActive)
+                  td: +date(u.lastLogin)
+                  td: +date(u.joined)
+                  td
+                    div.d-flex.align-items-center.mb-1
+                      +badgeSwitch(u, "adfree")
+                      - const supporter = u.badges.find(b => b.name === "adfree");
+                      label.small.mb-0.ml-3.mr-1(for=`level-${u.id}` class=(supporter ? "" : "d-none")) Level
+                      input.form-control.form-control-sm.badge-level(type="number" id=`level-${u.id}` min="1" max="999" value=(supporter && supporter.level) class=(supporter ? "" : "d-none"))
+                    +badgeSwitch(u, "trustedContributor")
+                    +badgeSwitch(u, "bannedFromMakingSuggestions")
+
+      if totalPages > 1
+        nav.d-flex.justify-content-center.align-items-center(aria-label="User list pages")
+          a.btn.btn-outline-primary(href=listURL({ page: page - 1 }) class=(page > 1 ? "" : "invisible")) Previous
+          span.mx-3= `Page ${page} of ${totalPages}`
+          a.btn.btn-outline-primary(href=listURL({ page: page + 1 }) class=(page < totalPages ? "" : "invisible")) Next

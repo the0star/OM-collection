@@ -515,6 +515,7 @@ passport.deserializeUser(function (id, next) {
                 return next(null, false);
             }
             if (!user) return next(null, false);
+            userService.recordActivity(user);
             const userInfo = getUserSessionData(user);
             return next(null, userInfo);
         });

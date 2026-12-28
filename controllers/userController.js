@@ -1,5 +1,9 @@
 const createError = require("http-errors");
 const { body, validationResult } = require("express-validator");
+const dayjs = require("dayjs");
+const relativeTime = require("dayjs/plugin/relativeTime");
+
+dayjs.extend(relativeTime);
 
 const userService = require("../services/userService");
 const cardService = require("../services/cardService");
@@ -20,16 +24,42 @@ exports.getAccountPage = async function (req, res, next) {
     });
 };
 
-exports.updateSupport = async function (req, res) {
-    let user = req.body.user;
-    let newstatus;
-    try {
-        newstatus = JSON.parse(req.body.newstatus);
-    } catch {
-        return res.json({ err: true, message: "Status is not valid JSON" });
-    }
-    return res.json(await userService.updateSupport(user, newstatus));
+// Badges an admin can switch on and off from the user list.
+const EDITABLE_BADGES = {
+    adfree: "Supporter",
+    trustedContributor: "Trusted",
+    bannedFromMakingSuggestions: "Banned from editing",
 };
+
+exports.updateSupport = [
+    body("id").isMongoId().withMessage("Invalid user"),
+    body("badge")
+        .isIn(Object.keys(EDITABLE_BADGES))
+        .withMessage("Unknown badge"),
+    body("enabled").isBoolean().withMessage("Invalid value"),
+    body("level")
+        .optional({ checkFalsy: true })
+        .isInt({ min: 1, max: 999 })
+        .withMessage("Level must be a whole number from 1 to 999")
+        .toInt(),
+    async function (req, res) {
+        const errors = validationResult(req);
+        if (!errors.isEmpty()) {
+            return res.json({ err: true, message: errors.array()[0].msg });
+        }
+
+        const { id, badge, level } = req.body;
+        const enabled = String(req.body.enabled) === "true";
+        const found = await userService.setBadge({
+            id,
+            badge,
+            enabled,
+            level: badge === "adfree" && level ? level : undefined,
+        });
+        if (!found) return res.json({ err: true, message: "User not found" });
+        return res.json({ err: false, message: "Saved!" });
+    },
+];
 
 // TODO test
 exports.banUser = async function (req, res) {
@@ -102,27 +132,67 @@ async function getUpdatedCount(card, collection) {
     return ((updatedVal / totalUsers) * 100).toFixed(2);
 }
 
+const ACTIVE_PERIODS = [1, 7, 30, 90];
+
 exports.getUserListPage = async function (req, res) {
-    let page = req.query.page ?? 1;
-    let limit = 50;
+    const limit = 50;
+    const text = (value) => (typeof value === "string" ? value.trim() : "");
 
-    let startIndex = (page - 1) * limit;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const activeDays = Number(req.query.active);
+    const filters = {
+        search: text(req.query.search).slice(0, 100),
+        badge: Object.hasOwn(EDITABLE_BADGES, text(req.query.badge))
+            ? req.query.badge
+            : "",
+        active: ACTIVE_PERIODS.includes(activeDays) ? activeDays : "",
+        sortby: text(req.query.sortby) || "lastActive",
+        order: req.query.order === "1" ? 1 : -1,
+    };
 
-    let result = {};
-    result.users = await userService.getUserList(
-        req.query.sortby,
-        req.query.order,
-        limit,
-        startIndex
-    );
-    result.totalUsers = await userService.getNumberOfUsers();
-    result.totalPages = Math.ceil(result.totalUsers / limit);
-    result.nextPage = page < result.totalPages ? page + 1 : 0;
-    result.previousPage = page > 1 ? page - 1 : 0;
+    const [{ users, total }, stats] = await Promise.all([
+        userService.getUserList({
+            search: filters.search,
+            badge: filters.badge,
+            activeDays: filters.active,
+            sortBy: filters.sortby,
+            order: filters.order,
+            limit,
+            skip: (page - 1) * limit,
+        }),
+        userService.getUserStats(),
+    ]);
 
-    res.render("userList", {
+    // Link to this list with some filters changed. Goes back to page 1 unless
+    // a page is given.
+    const listURL = (changes) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries({ ...filters, ...changes })) {
+            if (value) params.set(key, value);
+        }
+        return "?" + params;
+    };
+
+    return res.render("userList", {
         title: "User List",
-        userList: result,
+        users: users.map((u) => ({
+            id: u._id.toString(),
+            name: u.info.name,
+            email: u.info.email,
+            type: u.info.type,
+            badges: u.info.supportStatus || [],
+            joined: u._id.getTimestamp(),
+            lastLogin: u.info.lastLogin,
+            lastActive: u.info.lastActive,
+        })),
+        stats,
+        filters,
+        badgeLabels: EDITABLE_BADGES,
+        fromNow: (date) => dayjs(date).fromNow(),
+        listURL,
+        page,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
         user: req.user,
     });
 };

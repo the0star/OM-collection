@@ -21,6 +21,7 @@ const userSchema = new Schema({
         email: { type: String },
         supportStatus: { type: [badgeSchema] },
         lastLogin: { type: Date, default: Date.now },
+        lastActive: { type: Date }, // see userService.recordActivity
     },
     profile: {
         name: { type: String },

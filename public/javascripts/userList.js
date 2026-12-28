@@ -1,63 +1,78 @@
-var page, sortby, order;
 $(document).ready(function () {
-    $(".form-control[name='support']").on("change", updateSupportStatus);
-
-    if ("URLSearchParams" in window) {
-        const params = new URLSearchParams(
-            document.location.search.substring(1)
-        );
-        page = params.get("page") ? params.get("page") : 1;
-        sortby = params.get("sortby") ? params.get("sortby") : "";
-        order = params.get("order") ? params.get("order") : 1;
-
-        $("select[name='sortby']").val(sortby);
-        $(`input[value="${order}"]`).prop("checked", true);
-
-        paginate(tableData);
-    } else {
-        console.error("Unsupported Browser for URLSearchParams");
-    }
+    $("#userTable").on("change", ".badge-switch", onBadgeSwitch);
+    $("#userTable").on("change", ".badge-level", onLevelChange);
 });
 
-function paginate(tableData) {
-    const totalPages = tableData.totalPages;
-    sortby = "&sortby=" + sortby;
-    order = "&order=" + order;
+function onBadgeSwitch() {
+    const $switch = $(this);
+    const $row = $switch.closest("tr");
+    const badge = $switch.data("badge");
+    const enabled = $switch.is(":checked");
+    const undo = () => $switch.prop("checked", !enabled);
 
-    // add first
-    if (tableData.previousPage) {
-        $("ul.pagination").append(
-            `<li class="page-item"><a class="page-link" href="?page=1${sortby}${order}">First</a></li>`
-        );
-    } else {
-        $("ul.pagination").append(
-            `<li class="page-item disabled"><a class="page-link" href="#">First</a></li>`
-        );
-    }
-    // add in-between
-    for (let i = 1; i < totalPages + 1; i++) {
-        $("ul.pagination").append(
-            `<li class="page-item${i == page ? " active" : ""}"><a class="page-link" href="?page=${i}${sortby}${order}">${i}</a></li>`
+    if (badge === "bannedFromMakingSuggestions" && enabled) {
+        const question =
+            "Ban " +
+            $row.data("name") +
+            " from editing? This also refuses all their pending suggestions.";
+        if (!confirm(question)) return undo();
+        // Has its own endpoint because it refuses pending suggestions too.
+        return save(
+            $switch,
+            "/user/issueBan",
+            { name: $row.data("name") },
+            undo
         );
     }
-    // add last
-    if (tableData.nextPage) {
-        $("ul.pagination").append(
-            `<li class="page-item"><a class="page-link" href="?page=${totalPages}${sortby}${order}">Last</a></li>`
-        );
-    } else {
-        $("ul.pagination").append(
-            `<li class="page-item disabled"><a class="page-link" href="#">Last</a></li>`
-        );
+
+    const $level = $row.find(".badge-level");
+    const data = { id: $row.data("id"), badge: badge, enabled: enabled };
+    if (badge === "adfree" && enabled) {
+        if (!$level.val()) $level.val(1);
+        data.level = $level.val();
     }
+    save($switch, "/updateSupport", data, undo, function () {
+        if (badge !== "adfree") return;
+        $level.data("saved", $level.val());
+        $level.add($level.prev("label")).toggleClass("d-none", !enabled);
+    });
 }
 
-function updateSupportStatus() {
-    $.post("/updateSupport", {
-        user: $(this).parent().attr("id"),
-        newstatus: $(this).val(),
-    }).done(function (result) {
-        let status = result.err ? "danger" : "success";
-        showAlert(status, result.message);
+function onLevelChange() {
+    const $level = $(this);
+    // The value from the page is the last saved one until we save a new one.
+    const saved = $level.data("saved") ?? $level.prop("defaultValue");
+    const undo = () => $level.val(saved);
+
+    if (!this.value || !this.checkValidity()) {
+        showAlert("danger", "Level must be a whole number from 1 to 999");
+        return undo();
+    }
+
+    const data = {
+        id: $level.closest("tr").data("id"),
+        badge: "adfree",
+        enabled: true,
+        level: $level.val(),
+    };
+    save($level, "/updateSupport", data, undo, function () {
+        $level.data("saved", data.level);
     });
+}
+
+function save($control, url, data, undo, onSaved) {
+    $control.prop("disabled", true);
+    $.post(url, data)
+        .done(function (result) {
+            showAlert(result.err ? "danger" : "success", result.message);
+            if (result.err) undo();
+            else if (onSaved) onSaved();
+        })
+        .fail(function () {
+            showAlert("danger", "Couldn't save. Please try again.");
+            undo();
+        })
+        .always(function () {
+            $control.prop("disabled", false);
+        });
 }

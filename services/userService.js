@@ -9,8 +9,11 @@ const Users = require("../models/users.js");
  */
 function usernameRegExp(username) {
     if (typeof username !== "string" || !username) return null;
-    const escaped = username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp("^" + escaped + "$", "i");
+    return new RegExp("^" + escapeRegExp(username) + "$", "i");
+}
+
+function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 exports.getUser = async function (username) {
@@ -53,21 +56,142 @@ exports.canViewCollection = function (owner, viewer) {
     return !owner.profile?.isPrivate || viewer?.name === owner.info.name;
 };
 
-exports.getUserList = async function (sortField, sortOrder, limit, startIndex) {
-    let query = Users.find({}, "info.name info.email info.supportStatus");
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days) => new Date(Date.now() - days * DAY_MS);
 
-    let sortBy = sortField ? `info.${sortField}` : "_id";
-    let sort = {};
-    sort[sortBy] = sortOrder ?? 1;
-    query.sort(sort);
+const USER_LIST_SORTS = {
+    joined: "_id", // ObjectIds start with their creation time
+    name: "info.name",
+    email: "info.email",
+    lastLogin: "info.lastLogin",
+    lastActive: "info.lastActive",
+};
 
-    if (limit) {
-        query.limit(limit);
+// The later of the two: users who haven't visited since activity tracking was
+// added only have a login date. $max ignores missing values.
+const LAST_ACTIVE = { $max: ["$info.lastLogin", "$info.lastActive"] };
+
+const ACTIVITY_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Note that a signed-in user is using the site. Called on every authenticated
+ * request, so it writes at most once an hour per user. Not awaited: a failure
+ * must never affect the request.
+ */
+exports.recordActivity = function (user) {
+    const cutoff = new Date(Date.now() - ACTIVITY_INTERVAL_MS);
+    if (user.info.lastActive > cutoff) return;
+
+    // Repeats the check, so simultaneous requests cause a single write.
+    Users.updateOne(
+        { _id: user._id, "info.lastActive": { $not: { $gt: cutoff } } },
+        { $set: { "info.lastActive": new Date() } }
+    ).catch((e) => Sentry.captureException(e));
+};
+
+/**
+ * One page of the admin user list. All filters are optional.
+ *
+ * Returns plain objects: the schema defaults `lastLogin` to now, so a hydrated
+ * user with no recorded login would look like they had just logged in.
+ */
+exports.getUserList = async function ({
+    search,
+    badge,
+    activeDays,
+    sortBy,
+    order,
+    limit,
+    skip,
+}) {
+    const query = {};
+    if (search) {
+        const pattern = new RegExp(escapeRegExp(search), "i");
+        query.$or = [{ "info.name": pattern }, { "info.email": pattern }];
     }
+    if (badge) query["info.supportStatus.name"] = badge;
 
-    query.skip(startIndex);
+    const sortField = USER_LIST_SORTS[sortBy] || USER_LIST_SORTS.lastActive;
+    const sort = { [sortField]: order };
+    if (sortField !== "_id") sort._id = order; // stable paging on ties
 
-    return await query;
+    const [result] = await Users.aggregate([
+        { $match: query },
+        {
+            $project: {
+                "info.name": 1,
+                "info.email": 1,
+                "info.type": 1,
+                "info.supportStatus": 1,
+                "info.lastLogin": 1,
+                "info.lastActive": LAST_ACTIVE,
+            },
+        },
+        ...(activeDays
+            ? [
+                  {
+                      $match: {
+                          "info.lastActive": { $gte: daysAgo(activeDays) },
+                      },
+                  },
+              ]
+            : []),
+        {
+            $facet: {
+                users: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
+                count: [{ $count: "total" }],
+            },
+        },
+    ]);
+    return { users: result.users, total: result.count[0]?.total ?? 0 };
+};
+
+/** Totals for the admin dashboard. Activity periods are rolling, up to now. */
+exports.getUserStats = async function () {
+    const activeSince = (days) => ({
+        $sum: { $cond: [{ $gte: [LAST_ACTIVE, daysAgo(days)] }, 1, 0] },
+    });
+    const [stats] = await Users.aggregate([
+        {
+            $group: {
+                _id: null,
+                total: { $sum: 1 },
+                active1: activeSince(1),
+                active7: activeSince(7),
+                active30: activeSince(30),
+                active90: activeSince(90),
+                new30: {
+                    $sum: {
+                        $cond: [
+                            { $gte: [{ $toDate: "$_id" }, daysAgo(30)] },
+                            1,
+                            0,
+                        ],
+                    },
+                },
+                supporters: {
+                    $sum: {
+                        $cond: [
+                            {
+                                $in: [
+                                    "adfree",
+                                    {
+                                        $ifNull: [
+                                            "$info.supportStatus.name",
+                                            [],
+                                        ],
+                                    },
+                                ],
+                            },
+                            1,
+                            0,
+                        ],
+                    },
+                },
+            },
+        },
+    ]);
+    return stats;
 };
 
 exports.getOwnedCardsPreview = (username) =>
@@ -411,18 +535,35 @@ exports.deleteCardInCollections = function (cardName) {
     return promise;
 };
 
-exports.updateSupport = async function (user, status) {
-    let result = await Users.updateOne(
-        { "info.name": user },
-        { $set: { "info.supportStatus": status } }
-    );
-    if (result.matchedCount === 0) {
-        return { err: true, message: "User not found." };
+/**
+ * Add, update or remove one badge, leaving the user's other badges alone.
+ * `level` is only stored when given.
+ */
+exports.setBadge = async function ({ id, badge, enabled, level }) {
+    const user = { _id: id };
+
+    if (!enabled) {
+        const result = await Users.updateOne(user, {
+            $pull: { "info.supportStatus": { name: badge } },
+        });
+        return result.matchedCount > 0;
     }
-    return { err: false, message: "Status updated!" };
+
+    const updated = await Users.updateOne(
+        { ...user, "info.supportStatus.name": badge },
+        level === undefined
+            ? { $set: { "info.supportStatus.$.name": badge } }
+            : { $set: { "info.supportStatus.$.level": level } }
+    );
+    if (updated.matchedCount > 0) return true;
+
+    const added = await Users.updateOne(
+        { ...user, "info.supportStatus.name": { $ne: badge } },
+        { $push: { "info.supportStatus": { name: badge, level } } }
+    );
+    return added.matchedCount > 0;
 };
 
-// TODO combine with updateSupport
 exports.banUser = async function (name) {
     // findOneAndUpdate returns the matched doc (or null) — not a result
     // object with `.ok`. The old check (`!banResult.ok`) was always

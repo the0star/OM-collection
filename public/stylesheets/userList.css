@@ -1,0 +1,26 @@
+.user-stat {
+    height: 100%;
+    padding: 0.75rem 1rem;
+    color: inherit;
+}
+
+a.user-stat:hover,
+a.user-stat:focus {
+    color: inherit;
+    text-decoration: none;
+    border-color: var(--primary) !important;
+}
+
+a.user-stat.active {
+    border-color: var(--primary) !important;
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.user-stat-count {
+    font-size: 1.75rem;
+    line-height: 1.2;
+}
+
+.badge-level {
+    width: 4.5rem;
+}
