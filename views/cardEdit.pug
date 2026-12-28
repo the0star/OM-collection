@@ -78,7 +78,7 @@ block content
 			div.card.card-body.text-center.mb-3: h5.m-0 Karasu is behind in reviewing edits. Please check back later. Thank you!
 		div.card.mb-4
 			if pendingSuggestion
-				div.w-100.h-100.rounded(style="position:absolute;background:rgba(255,255,255,.8);z-index:10;")
+				div.w-100.h-100.rounded(style="position:absolute;background:rgba(var(--body-bg-rgb),.8);z-index:10;")
 			div.card-body
 				if user.supportStatus.some(badge => badge.name === "trustedContributor")
 					p.text-center Congratulations on becoming Karasu's trusted contributor! Your edits will be automatically approved from now on. Please maintain your good work :)
@@ -448,7 +448,7 @@ block content
 	style.
 		@media screen and (max-width: 720px) {
 			body {
-				background: rgb(255,254,255) !important;
+				background: var(--body-bg) !important;
 			}
 			.card {
 				box-shadow: none !important;
