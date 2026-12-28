@@ -2,8 +2,20 @@ const Sentry = require("@sentry/node");
 const suggestionService = require("../services/suggestionService");
 const Users = require("../models/users.js");
 
+/**
+ * Case-insensitive exact match for a username. Usernames may contain "." and
+ * callers pass raw request input, so it must be escaped: unescaped, ".*"
+ * matches every user. Returns null for anything that isn't a string.
+ */
+function usernameRegExp(username) {
+    if (typeof username !== "string" || !username) return null;
+    const escaped = username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp("^" + escaped + "$", "i");
+}
+
 exports.getUser = async function (username) {
-    var usernameRegexp = new RegExp("^" + username + "$", "i");
+    const usernameRegexp = usernameRegExp(username);
+    if (!usernameRegexp) return null;
     try {
         var user = await Users.findOne({
             "info.name": { $regex: usernameRegexp },
@@ -16,10 +28,9 @@ exports.getUser = async function (username) {
 };
 
 exports.getAccountData = async function (username) {
-    let usernameRegexp = new RegExp("^" + username + "$", "i");
     let user = (
         await Users.aggregate([
-            { $match: { "info.name": { $regex: usernameRegexp } } },
+            { $match: { "info.name": username } },
             {
                 $project: {
                     name: "$info.name",
@@ -30,10 +41,16 @@ exports.getAccountData = async function (username) {
             },
         ])
     )[0];
+    if (!user) return null;
     user.profile = user.profile || {};
     user.profile.display = user.profile.display || "The_Mammon_Way";
     user.profile.characters = user.profile.characters || [];
     return user;
+};
+
+/** Private collections are visible to their owner only. */
+exports.canViewCollection = function (owner, viewer) {
+    return !owner.profile?.isPrivate || viewer?.name === owner.info.name;
 };
 
 exports.getUserList = async function (sortField, sortOrder, limit, startIndex) {
@@ -92,7 +109,15 @@ exports.getOwnedUniqueNames = async function (username) {
     return uniqueNames[0]?.ownedUniqueNames ?? [];
 };
 
-exports.modifyCollection = function (username, collectionType, changedCards) {
+exports.modifyCollection = async function (
+    username,
+    collectionType,
+    changedCards
+) {
+    if (!["owned", "faved"].includes(collectionType)) {
+        return { err: true, message: "Invalid collection" };
+    }
+
     let addedCards = [];
     let removedCards = [];
 
@@ -391,8 +416,8 @@ exports.updateSupport = async function (user, status) {
         { "info.name": user },
         { $set: { "info.supportStatus": status } }
     );
-    if (!result.ok) {
-        return { err: true, message: "Something went wrong!" };
+    if (result.matchedCount === 0) {
+        return { err: true, message: "User not found." };
     }
     return { err: false, message: "Status updated!" };
 };

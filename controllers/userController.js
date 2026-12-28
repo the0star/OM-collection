@@ -1,9 +1,11 @@
 const createError = require("http-errors");
+const { body, validationResult } = require("express-validator");
 
 const userService = require("../services/userService");
 const cardService = require("../services/cardService");
 const suggestionService = require("../services/suggestionService");
 const revisionService = require("../services/revisionService");
+const { hasUnsafeText } = require("../services/inputSafety");
 
 exports.getAccountPage = async function (req, res, next) {
     let user = await userService.getAccountData(req.user.name);
@@ -20,7 +22,12 @@ exports.getAccountPage = async function (req, res, next) {
 
 exports.updateSupport = async function (req, res) {
     let user = req.body.user;
-    let newstatus = JSON.parse(req.body.newstatus);
+    let newstatus;
+    try {
+        newstatus = JSON.parse(req.body.newstatus);
+    } catch {
+        return res.json({ err: true, message: "Status is not valid JSON" });
+    }
     return res.json(await userService.updateSupport(user, newstatus));
 };
 
@@ -57,7 +64,7 @@ exports.submitCollectionChanges = async function (req, res, next) {
     return res.json(result);
 };
 
-exports.submitCardStatusChange = async function (req, res) {
+exports.submitCardStatusChange = async function (req, res, next) {
     let changedCards = {};
     changedCards[req.params.card] = req.body.modify === "add";
 
@@ -156,17 +163,79 @@ exports.getUserSuggestionPage = async function (req, res, next) {
     });
 };
 
-// TODO data validation
-exports.updateUserProfile = async function (req, res) {
-    var update = {};
-    for (const field in req.body.updatedInfo) {
-        update[`profile.${field}`] = req.body.updatedInfo[field];
-    }
+const CHARACTERS = [
+    "Lucifer",
+    "Mammon",
+    "Leviathan",
+    "Satan",
+    "Asmodeus",
+    "Beelzebub",
+    "Belphegor",
+    "Diavolo",
+    "Barbatos",
+    "Simeon",
+    "Luke",
+    "Solomon",
+    "Thirteen",
+    "Mephistopheles",
+    "Raphael",
+];
 
-    await userService.updateUserData(req.user.name, update);
+const isShortText = (value, maxLength) =>
+    typeof value === "string" &&
+    value.length <= maxLength &&
+    !hasUnsafeText(value);
 
-    return res.json({ err: false });
+// The editable profile fields and what each accepts. Anything not listed here
+// is ignored. Length limits match the inputs in views/account.pug.
+const PROFILE_RULES = {
+    name: (v) => isShortText(v, 10),
+    id: (v) => isShortText(v, 20),
+    // "" clears the date.
+    joined: (v) =>
+        v === "" ||
+        (typeof v === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+            !Number.isNaN(Date.parse(v))),
+    characters: (v) =>
+        Array.isArray(v) &&
+        v.length <= CHARACTERS.length &&
+        v.every((c) => CHARACTERS.includes(c)),
+    language: (v) => ["en", "jp", "zh"].includes(v),
+    // A card's uniqueName, optionally with "_b"; same forbidden characters as
+    // cardEdit.js. The client sends null when no card is selected.
+    display: (v) =>
+        v === null ||
+        (typeof v === "string" && /^[^\\/:*?"<>|]{1,200}$/.test(v)),
+    isPrivate: (v) => [true, false, "true", "false"].includes(v),
 };
+
+exports.updateUserProfile = [
+    ...Object.entries(PROFILE_RULES).map(([field, isValid]) =>
+        body(`updatedInfo.${field}`)
+            .optional()
+            .custom(isValid)
+            .withMessage(`Invalid profile field: ${field}`)
+    ),
+    async function (req, res) {
+        const errors = validationResult(req);
+        if (!errors.isEmpty()) {
+            return res.json({ err: true, message: errors.array()[0].msg });
+        }
+
+        const updatedInfo = req.body.updatedInfo || {};
+        const update = {};
+        for (const field of Object.keys(PROFILE_RULES)) {
+            if (Object.hasOwn(updatedInfo, field)) {
+                update[`profile.${field}`] = updatedInfo[field];
+            }
+        }
+
+        await userService.updateUserData(req.user.name, update);
+
+        return res.json({ err: false });
+    },
+];
 
 exports.updateUserTree = async function (req, res) {
     const result = await userService.updateUserTree(

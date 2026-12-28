@@ -12,6 +12,7 @@ dayjs.extend(timezone);
 
 const Events = require("../models/events");
 const Revisions = require("../models/revisions");
+const { hasUnsafeText, UNSAFE_TEXT_MESSAGE } = require("./inputSafety");
 
 exports.getEvents = async function (condition = {}, sort = { start: -1 }) {
     try {
@@ -32,6 +33,9 @@ exports.getLatestEvent = async function (t) {
 
 exports.addEvent = async function (data, user) {
     try {
+        if (hasUnsafeText(data)) {
+            return { err: true, message: UNSAFE_TEXT_MESSAGE };
+        }
         let event = await Events.findOne({ "name.en": data.name.en });
         if (event) {
             throw createError(500, "Event already exists.");
@@ -55,6 +59,10 @@ exports.addEvent = async function (data, user) {
 
 exports.updateEvent = async function (originalName, data, user) {
     try {
+        if (hasUnsafeText(data)) {
+            return { err: true, message: UNSAFE_TEXT_MESSAGE };
+        }
+
         const updatedData = {
             ...data,
             start: stringToDateTime(data.start),

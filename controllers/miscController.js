@@ -54,7 +54,10 @@ exports.surpriseGuest = async function (req, res, next) {
 };
 
 exports.notifyAdmin = function (message) {
-    const data = JSON.stringify({ content: message });
+    const data = JSON.stringify({
+        content: message,
+        allowed_mentions: { parse: [] }, // never ping from user-supplied text
+    });
     const options = {
         hostname: "discord.com",
         port: 443,
@@ -62,7 +65,7 @@ exports.notifyAdmin = function (message) {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            "Content-Length": data.length,
+            "Content-Length": Buffer.byteLength(data),
         },
     };
 
@@ -111,7 +114,9 @@ exports.getTeam = async function (req, res) {
         if (req.query.owned == "true") {
             let user = await userService.getUser(req.query.user);
             match["uniqueName"] = {
-                $in: user.cards.owned,
+                $in: userService.canViewCollection(user, req.user)
+                    ? user.cards.owned
+                    : [],
             };
         }
 

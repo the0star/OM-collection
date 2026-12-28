@@ -279,12 +279,18 @@ exports.getCards = async function (req, res) {
         switch (req.query.path) {
             case "collection":
                 user = await userService.getUser(req.query.user);
+                if (!userService.canViewCollection(user, req.user)) {
+                    return res.json({ err: null, cards: [] });
+                }
                 cards = cards.filter((card) =>
                     user.cards.owned.includes(card.uniqueName)
                 );
                 break;
             case "fav":
                 user = await userService.getUser(req.query.user);
+                if (!userService.canViewCollection(user, req.user)) {
+                    return res.json({ err: null, cards: [] });
+                }
                 cards = cards.filter((card) =>
                     user.cards.faved.includes(card.uniqueName)
                 );

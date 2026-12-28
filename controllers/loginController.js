@@ -18,6 +18,7 @@ const mg = mailgun.client({ username: "api", key: process.env.API_KEY });
 const Codes = require("../models/verificationCodes.js");
 const Users = require("../models/users.js");
 const userService = require("../services/userService");
+const { isValidEmail } = require("../services/inputSafety");
 
 const blacklist = [
     "card",
@@ -38,6 +39,14 @@ const blacklist = [
 ];
 
 // Helper
+function isNonEmptyString(value) {
+    return typeof value === "string" && value.length > 0;
+}
+
+function hashPassword(password) {
+    return bcrypt.hash(password, Number.parseInt(process.env.SALT_ROUNDS));
+}
+
 function getUserSessionData(user) {
     return {
         name: user.info.name,
@@ -124,11 +133,15 @@ exports.logout = function (req, res, next) {
 exports.validateSignupInput = async (req, res, next) => {
     const validations = [
         body("username")
+            .isString()
+            .bail()
             .notEmpty()
             .withMessage("Username can't be empty")
             .matches(/^[A-Za-z0-9._-]+$/)
             .withMessage("Username contains invalid characters"),
         body("password")
+            .isString()
+            .bail()
             .isLength({ min: 8 })
             .matches(/^[0-9a-zA-Z!@#$%^]+$/)
             .withMessage("Password contains invalid characters"),
@@ -196,7 +209,7 @@ exports.signup = async (req, res, next) => {
 
 exports.signupCheckUsername = async function (req, res) {
     const username = req.body?.username;
-    if (!username) {
+    if (typeof username !== "string" || !username) {
         return res.status(400).send(true);
     }
 
@@ -285,9 +298,13 @@ exports.canEdit = function (type = "regular") {
 // Management
 exports.sendVerificationEmail = async function (req, res, next) {
     try {
-        var userWithEmail = await Users.findOne({
-            "info.email": req.body.userData.email,
-        });
+        // Must be strings: an object here would be run as a query operator.
+        const { email, password } = req.body.userData || {};
+        if (!isValidEmail(email) || !isNonEmptyString(password)) {
+            throw "Invalid fields";
+        }
+
+        var userWithEmail = await Users.findOne({ "info.email": email });
         if (userWithEmail) {
             throw "Email taken";
         }
@@ -298,7 +315,7 @@ exports.sendVerificationEmail = async function (req, res, next) {
         }
 
         var correctPassword = await bcrypt.compare(
-            req.body.userData.password,
+            password,
             user.info.password
         );
         if (!correctPassword) {
@@ -310,14 +327,14 @@ exports.sendVerificationEmail = async function (req, res, next) {
         var code = cryptoRandomString({ length: 128, type: "url-safe" });
         var record = new Codes({
             user: req.params.name,
-            email: req.body.userData.email,
+            email: email,
             code: code,
         });
 
         await record.save();
 
         await mg.messages.create("karasu-os.com", {
-            to: [req.body.userData.email],
+            to: [email],
             from: "Karasu OS <no-reply@karasu-os.com>",
             subject:
                 req.i18n.t("settings.email_confirmation") + " - Karasu-OS.com",
@@ -331,6 +348,7 @@ exports.sendVerificationEmail = async function (req, res, next) {
         return res.json({ err: false });
     } catch (e) {
         const knownErr = [
+            "Invalid fields",
             "Email taken",
             "User not found",
             "Wrong password",
@@ -338,6 +356,7 @@ exports.sendVerificationEmail = async function (req, res, next) {
         ];
         if (!knownErr.includes(e)) {
             Sentry.captureException(e);
+            return res.json({ err: true, message: "Something went wrong" });
         }
 
         return res.json({ err: true, message: e });
@@ -351,7 +370,8 @@ exports.verifyEmail = function (req, res, next) {
             if (err) {
                 return next(err);
             }
-            if (!record) {
+            // Codes issued before emails were validated may hold a bad one.
+            if (!record || !isValidEmail(record.email)) {
                 return next(
                     createError(
                         404,
@@ -373,128 +393,77 @@ exports.verifyEmail = function (req, res, next) {
     );
 };
 
-exports.changePassword = function (req, res, next) {
-    Users.findOne({ "info.name": req.params.name }, function (err, user) {
-        if (err) {
-            return res.json({ err: true, message: err.message });
+exports.changePassword = async function (req, res) {
+    try {
+        const { old: oldPassword, new: newPassword } =
+            req.body.passwordData || {};
+        if (!isNonEmptyString(oldPassword) || !isNonEmptyString(newPassword)) {
+            return res.json({ err: true, message: "Invalid fields" });
         }
+        // Same rules as signup.
+        if (
+            newPassword.length < 8 ||
+            !/^[0-9a-zA-Z!@#$%^]+$/.test(newPassword)
+        ) {
+            return res.json({ err: true, message: "Invalid new password" });
+        }
+
+        const user = await Users.findOne({ "info.name": req.user.name });
         if (!user) {
-            var err = new Error("User not found");
-            return res.json({ err: true, message: err.message });
+            return res.json({ err: true, message: "User not found" });
         }
-        bcrypt.compare(
-            req.body.passwordData.old,
-            user.info.password,
-            function (err, result) {
-                if (err) {
-                    return res.json({ err: true, message: err.message });
-                }
-                if (!result) {
-                    var err = new Error("Wrong password");
-                    return res.json({ err: true, message: err.message });
-                }
-                bcrypt.genSalt(
-                    Number.parseInt(process.env.SALT_ROUNDS),
-                    (err, salt) => {
-                        if (err) {
-                            return res.json({
-                                err: true,
-                                message: err.message,
-                            });
-                        }
-                        bcrypt.hash(
-                            req.body.passwordData.new,
-                            salt,
-                            function (err, hash) {
-                                if (err) {
-                                    return res.json({
-                                        err: true,
-                                        message: err.message,
-                                    });
-                                }
-                                var setPassword = Users.updateOne(
-                                    { "info.name": req.params.name },
-                                    { "info.password": hash },
-                                    (err) => {
-                                        if (err) {
-                                            return res.json({
-                                                err: true,
-                                                message: err.message,
-                                            });
-                                        }
-                                        return res.json({ err: false });
-                                    }
-                                );
-                            }
-                        );
-                    }
-                );
-            }
+        if (!(await bcrypt.compare(oldPassword, user.info.password))) {
+            return res.json({ err: true, message: "Wrong password" });
+        }
+
+        await Users.updateOne(
+            { _id: user._id },
+            { "info.password": await hashPassword(newPassword) }
         );
-    });
+        return res.json({ err: false });
+    } catch (e) {
+        Sentry.captureException(e);
+        return res.json({ err: true, message: "Something went wrong" });
+    }
 };
 
-exports.restorePassword = function (req, res, next) {
-    Users.findOne({ "info.email": req.body.email }, async function (err, user) {
-        if (err) {
-            return res.json({ err: true, message: err.message });
-        }
+exports.restorePassword = async function (req, res) {
+    try {
+        // Must be a string: an object here would be run as a query operator,
+        // letting anyone probe for (and reset) other people's accounts.
+        const email = req.body.email;
+        const user = isNonEmptyString(email)
+            ? await Users.findOne({ "info.email": email })
+            : null;
         if (!user) {
-            var err = new Error("No account linked to this email");
-            return res.json({ err: true, message: err.message });
+            return res.json({
+                err: true,
+                message: "No account linked to this email",
+            });
         }
-        var newPassword = cryptoRandomString({
-            length: 8,
+
+        const newPassword = cryptoRandomString({
+            length: 12,
             type: "alphanumeric",
         });
+        const hash = await hashPassword(newPassword);
 
-        mg.messages
-            .create("karasu-os.com", {
-                to: [req.body.email],
-                from: "Karasu OS <no-reply@karasu-os.com>",
-                subject: "Restore password",
-                text: `${req.i18n.t("user.username")}: ${user.info.name}\n${req.i18n.t(
-                    "user.password"
-                )}: ${newPassword}`,
-            })
-            .then((result) => {
-                bcrypt.genSalt(
-                    Number.parseInt(process.env.SALT_ROUNDS),
-                    (err, salt) => {
-                        if (err) {
-                            return res.json({
-                                err: true,
-                                message: err.message,
-                            });
-                        }
-                        bcrypt.hash(newPassword, salt, function (err, hash) {
-                            if (err) {
-                                return res.json({
-                                    err: true,
-                                    message: err.message,
-                                });
-                            }
-                            var setPassword = Users.updateOne(
-                                { "info.name": user.info.name },
-                                { "info.password": hash },
-                                (err) => {
-                                    if (err) {
-                                        return res.json({
-                                            err: true,
-                                            message: err.message,
-                                        });
-                                    }
-                                    return res.json({ err: false });
-                                }
-                            );
-                        });
-                    }
-                );
-            })
-            .catch((err) => {
-                return res.json({ err: true, message: err.message });
-            });
-    });
+        // Send first, so a mail failure doesn't lock the user out.
+        await mg.messages.create("karasu-os.com", {
+            to: [user.info.email],
+            from: "Karasu OS <no-reply@karasu-os.com>",
+            subject: "Restore password",
+            text: `${req.i18n.t("user.username")}: ${user.info.name}\n${req.i18n.t(
+                "user.password"
+            )}: ${newPassword}`,
+        });
+
+        await Users.updateOne({ _id: user._id }, { "info.password": hash });
+        return res.json({ err: false });
+    } catch (e) {
+        Sentry.captureException(e);
+        return res.json({ err: true, message: "Something went wrong" });
+    }
 };
 
 // Authentication
@@ -505,21 +474,30 @@ passport.use(
         password,
         next
     ) {
-        const user = await Users.findOne({
-            "info.name": { $regex: new RegExp("^" + username + "$", "i") },
-        });
-        if (!user)
-            return next(null, false, req.flash("message", "User not found"));
+        // passport ignores the returned promise, so errors must go to next().
+        try {
+            const user = await userService.getUser(username);
+            if (!user)
+                return next(
+                    null,
+                    false,
+                    req.flash("message", "User not found")
+                );
 
-        const validPassword = await bcrypt.compare(
-            password,
-            user.info.password
-        );
-        if (validPassword === false)
-            return next(null, false, req.flash("message", "Wrong password"));
+            const validPassword =
+                isNonEmptyString(password) &&
+                (await bcrypt.compare(password, user.info.password));
+            if (!validPassword)
+                return next(
+                    null,
+                    false,
+                    req.flash("message", "Wrong password")
+                );
 
-        const userInfo = getUserSessionData(user);
-        return next(null, userInfo);
+            return next(null, getUserSessionData(user));
+        } catch (e) {
+            return next(e);
+        }
     })
 );
 

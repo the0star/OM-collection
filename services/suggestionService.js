@@ -19,6 +19,7 @@ const Sentry = require("@sentry/node");
 const Suggestions = require("../models/suggestions.js");
 const cardService = require("./cardService");
 const eventService = require("./eventService");
+const { hasUnsafeText, UNSAFE_TEXT_MESSAGE } = require("./inputSafety");
 
 // -- Errors --------------------------------------------------------------
 
@@ -152,6 +153,20 @@ function coerceData(data) {
     );
 }
 
+/**
+ * Reject text that would break out of an inline <script> when rendered.
+ * Pages come from `location.pathname`, where < and > are percent-encoded,
+ * so a raw one is never legitimate.
+ */
+function assertSafeSubmission(page, body) {
+    if (/[<>]/.test(page) || hasUnsafeText(body)) {
+        throw new SuggestionError(
+            SuggestionError.codes.INVALID_PAYLOAD,
+            UNSAFE_TEXT_MESSAGE
+        );
+    }
+}
+
 // -- Queries -------------------------------------------------------------
 
 /**
@@ -224,6 +239,7 @@ exports.getSuggestion = async function (query = {}) {
 exports.createSuggestion = async function ({ user, page, data }) {
     const parsed = parsePage(page);
     const body = coerceData(data);
+    assertSafeSubmission(page, body);
 
     const existing = await Suggestions.findOne({
         user,
@@ -257,6 +273,7 @@ exports.createSuggestion = async function ({ user, page, data }) {
 exports.replacePendingSuggestion = async function ({ user, page, data }) {
     const parsed = parsePage(page);
     const body = coerceData(data);
+    assertSafeSubmission(page, body);
 
     return await Suggestions.findOneAndUpdate(
         { user, page, status: "pending" },

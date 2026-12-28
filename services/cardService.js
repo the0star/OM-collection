@@ -5,6 +5,7 @@ const Sentry = require("@sentry/node");
 const createError = require("http-errors");
 
 const userService = require("../services/userService");
+const { hasUnsafeText, UNSAFE_TEXT_MESSAGE } = require("./inputSafety");
 
 const skillCharge = require("../staticData/skills.json");
 
@@ -447,41 +448,47 @@ exports.isVerifiedTreeData = async function (name, data) {
     }
 };
 
-exports.updateCard = async function (data) {
-    var originalUniqueName = data.originalUniqueName;
-    var newUniqueName = data.cardData.uniqueName;
-    var promiseList = [];
-    var promiseCard = Cards.findOneAndUpdate(
-        { uniqueName: originalUniqueName },
-        data.cardData,
-        { returnDocument: "after" }
-    );
-    var promiseRevision = promiseCard.then((result) => {
-        return Revisions.create({
-            title: result.name,
-            type: "card",
-            user: data.user,
-            timestamp: new Date(),
-            data: result,
-        });
-    });
-    promiseList.push(promiseRevision);
+exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
+    try {
+        const newUniqueName = cardData.uniqueName;
+        if (typeof newUniqueName !== "string" || !newUniqueName) {
+            return { err: true, message: "Card unique name is missing." };
+        }
+        if (hasUnsafeText(cardData)) {
+            return { err: true, message: UNSAFE_TEXT_MESSAGE };
+        }
 
-    if (newUniqueName !== originalUniqueName) {
-        var promiseCollections = userService.renameCardInCollections(
-            originalUniqueName,
-            newUniqueName
+        const card = await Cards.findOneAndUpdate(
+            { uniqueName: originalUniqueName },
+            cardData,
+            { returnDocument: "after" }
         );
-        promiseList.push(promiseCollections);
-    }
+        if (!card) {
+            return { err: true, message: "Card not found." };
+        }
 
-    return await Promise.all(promiseList)
-        .then(() => {
-            return { err: false, message: "Card successfully updated!" };
-        })
-        .catch((reason) => {
-            return { err: true, message: reason.message };
+        // Only after the card itself is saved: a rejected rename (e.g. the
+        // name is already taken) must not touch users' collections.
+        if (newUniqueName !== originalUniqueName) {
+            await userService.renameCardInCollections(
+                originalUniqueName,
+                newUniqueName
+            );
+        }
+
+        await Revisions.create({
+            title: card.name,
+            type: "card",
+            user,
+            timestamp: new Date(),
+            data: card,
         });
+
+        return { err: false, message: "Card successfully updated!" };
+    } catch (e) {
+        Sentry.captureException(e);
+        return { err: true, message: e.message };
+    }
 };
 
 function getDefaultTree(data) {
@@ -551,6 +558,9 @@ function getDefaultTree(data) {
 
 exports.addNewCard = async function (cardData, creator) {
     try {
+        if (hasUnsafeText(cardData)) {
+            return { err: true, message: UNSAFE_TEXT_MESSAGE };
+        }
         if (cardData.number === "") {
             cardData.number = await getLatestCardNum(cardData.rarity);
         }

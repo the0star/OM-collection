@@ -12,6 +12,7 @@ const passport = require("passport");
 const compression = require("compression");
 const flash = require("connect-flash");
 
+require("./config/async-errors");
 const db = require("./config/db");
 const limiter = require("./config/redis-limiter");
 
@@ -87,6 +88,8 @@ app.use(function (err, req, res, next) {
     if (!ignoredErrors.includes(err.status || 500)) {
         console.error(err);
     }
+
+    if (res.headersSent) return next(err);
 
     let errorTitle = err.title || "Something went wrong";
     let errorMessage =

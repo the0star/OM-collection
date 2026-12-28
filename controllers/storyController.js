@@ -5,6 +5,11 @@ const Sentry = require("@sentry/node");
 const storyService = require("../services/storyService");
 const userService = require("../services/userService");
 
+function escapeHTML(str) {
+    const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+    return String(str).replace(/[&<>]/g, (c) => entities[c]);
+}
+
 exports.getDevilgram = async function (req, res) {
     try {
         const name = req.query.name;
@@ -21,10 +26,16 @@ exports.getDevilgram = async function (req, res) {
 
 exports.getStory = async function (req, res) {
     const story = await storyService.getStory(req.params.name);
+    if (!story) {
+        throw createError(404, { title: "Story not found" });
+    }
     let user = req.user;
     if (user) {
-        user.displayName =
-            (await userService.getUser(user.name)).profile.name || user.name;
+        // Story text is rendered as raw HTML with this name inserted into it,
+        // so the name has to be escaped here.
+        user.displayName = escapeHTML(
+            (await userService.getUser(user.name)).profile.name || user.name
+        );
     }
     return res.render("stories/story", {
         title: story.name,
