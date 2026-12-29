@@ -95,7 +95,6 @@
         "question": "你的呢？",
         "choose": "從收藏中選擇最多 5 張",
         "order": "已選卡片",
-        "add": "加入 {{card}}",
         "move_up": "上移",
         "move_down": "下移",
         "remove": "移除",

@@ -158,7 +158,6 @@
         "question": "What are yours?",
         "choose": "Choose up to 5 favourites",
         "order": "Your top cards",
-        "add": "Add {{card}}",
         "move_up": "Move up",
         "move_down": "Move down",
         "remove": "Remove",

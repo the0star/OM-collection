@@ -143,7 +143,6 @@
         "question": "あなたの推しは？",
         "choose": "お気に入りから5枚まで選んでください",
         "order": "選んだカード",
-        "add": "{{card}}を追加",
         "move_up": "上へ",
         "move_down": "下へ",
         "remove": "外す",
