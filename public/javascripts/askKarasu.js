@@ -10,21 +10,6 @@ $(document).ready(function () {
         this.form.submit();
     });
 
-    // Items that come in one kind per sin
-    $(".kind").on("click", function () {
-        const { kind } = this.dataset;
-        $(".kind").each(function () {
-            const isChosen = this.dataset.kind === kind;
-            $(this).toggleClass("active", isChosen);
-            $(this).attr("aria-pressed", String(isChosen));
-        });
-        $("#sins .pills").each(function () {
-            this.hidden = this.dataset.kind !== kind;
-        });
-        $("#sins")[0].hidden = false;
-        $("#sins")[0].scrollIntoView({ block: "nearest" });
-    });
-
     $(".show-nodes").on("click", function () {
         $(this).prev()[0].hidden = false;
         $(this).remove();

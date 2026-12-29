@@ -130,11 +130,6 @@
     padding-top: 0.25rem;
 }
 
-#picker h3 {
-    margin: 0.9rem 0 0.5rem;
-    font-size: 1rem;
-}
-
 .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
@@ -161,6 +156,111 @@
     object-fit: contain;
 }
 
+/* Bootstrap shows the active tab as a block */
+.tab-content > .tiles.active {
+    display: grid;
+}
+
+.tab-content > .tiles:not(.active) {
+    display: none;
+}
+
+.groups {
+    margin: 0.5rem 0 0.9rem;
+}
+
+button.pill {
+    color: inherit;
+}
+
+/* The sins sit on top of their items, like the tabs of a folder */
+
+.sin-items {
+    overflow: hidden;
+    margin-top: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+}
+
+.sin-items .tab-content {
+    padding: 0.75rem;
+}
+
+.sins {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    border-bottom: 1px solid var(--line);
+    background: var(--tint);
+}
+
+.sins button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.6rem 0;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: inherit;
+}
+
+.sins button:hover {
+    background: var(--tint);
+}
+
+.sins button.active {
+    border-color: var(--highlight);
+    background: var(--body-bg);
+    font-weight: bold;
+}
+
+.sins img {
+    width: 26px;
+    height: 26px;
+}
+
+/* The chosen item in every sin's colour, while the picker is closed */
+
+.versions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+}
+
+.versions span {
+    margin-right: 0.25rem;
+}
+
+.versions a {
+    padding: 0.2rem;
+    border: 2px solid transparent;
+    border-radius: 10px;
+}
+
+.versions a:hover {
+    background: var(--tint);
+}
+
+.versions a.active {
+    border-color: var(--highlight);
+    background: rgba(244, 181, 74, 0.15);
+}
+
+.versions img {
+    display: block;
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+}
+
+#picker.show ~ .versions,
+#picker.collapsing ~ .versions {
+    display: none;
+}
+
 .pills {
     display: flex;
     flex-wrap: wrap;
@@ -182,12 +282,6 @@
     background: var(--tint);
     font-size: 1rem;
     line-height: 1.5;
-}
-
-.pill img {
-    width: 24px;
-    height: 24px;
-    margin-left: -0.3rem;
 }
 
 .keyword {
@@ -342,6 +436,16 @@ p.filters {
 }
 
 @media (max-width: 767px) {
+    .sins button {
+        flex-direction: column;
+        gap: 0.2rem;
+        font-size: 0.65rem;
+    }
+
+    .versions span {
+        flex-basis: 100%;
+    }
+
     .questions {
         display: flex;
         margin-right: -15px; /* to the edge of the screen */

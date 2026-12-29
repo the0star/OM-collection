@@ -7,30 +7,26 @@ block scripts
 mixin itemImage(item)
   img(src=itemImageURL(item) alt="" loading="lazy" onerror="this.onerror = null; this.src = '/images/nodes/item.png'")
 
-mixin itemTile(item)
-  a.tile(href=searchPath({ item }) class=(item === search ? "active" : ""))
+mixin itemTile(item, label)
+  a.tile(href=searchPath({ item }) class=(item === search ? "active" : "") title=item)
     +itemImage(item)
-    = item
+    = label || item
 
-//- Items that come in one kind per sin: pick the item first, then the sin
+//- Items that come in one colour per sin. The sins are tabs, so that every item
+//- is shown in the colour it's picked in.
 mixin sinItems(items)
-  -
-    const kinds = [...new Set(items.map(item => item.replace(/ \([^)]*\)$/, "")))].sort();
-    const isOpen = kind => search.startsWith(kind + " (");
-  div.tiles
-    each kind in kinds
-      button.tile.kind(type="button" data-kind=kind class=(isOpen(kind) ? "active" : "") aria-pressed=(isOpen(kind) ? "true" : "false"))
-        +itemImage(kind + " (Envy)")
-        = kind
-  div#sins(hidden=!kinds.some(isOpen))
-    h3= t("ask.which_sin")
-    each kind in kinds
-      div.pills(data-kind=kind hidden=!isOpen(kind))
-        each sin in SINS
-          - const item = `${kind} (${sin})`;
-          a.pill(href=searchPath({ item }) class=(item === search ? "active" : ""))
-            img(src=`/images/attributes/${sin.toLowerCase()}.png` alt="")
-            = t(sin)
+  - const activeSin = SINS.find(sin => search.endsWith(`(${sin})`)) || SINS[0];
+  div.sin-items
+    div.nav.sins(role="tablist" aria-label=t("ask.which_sin"))
+      each sin in SINS
+        button(type="button" role="tab" data-toggle="tab" data-target="#items" + sin aria-controls="items" + sin class=(sin === activeSin ? "active" : "") aria-selected=(sin === activeSin ? "true" : "false"))
+          img(src=`/images/attributes/${sin.toLowerCase()}.png` alt="")
+          = t(sin)
+    div.tab-content
+      each sin in SINS
+        div.tab-pane.tiles(id="items" + sin role="tabpanel" aria-label=t(sin) class=(sin === activeSin ? "active" : ""))
+          each item in items.filter(item => item.endsWith(`(${sin})`)).sort()
+            +itemTile(item, item.replace(` (${sin})`, ""))
 
 mixin blank(label)
   button.blank(type="button" data-toggle="collapse" data-target="#picker" aria-controls="picker" aria-expanded=(search ? "false" : "true"))
@@ -83,7 +79,7 @@ block content
     const NODES_SHOWN = 2;
     const QUESTIONS = [
       { page: "dt-rewards", key: "reward", image: "/images/grimm.png" },
-      { page: "card-unlock-items", key: "unlock", image: "/images/items/tree/Watch (Envy).png" },
+      { page: "card-unlock-items", key: "unlock", image: "/images/items/tree/Watch (Pride).png" },
       { page: "majolish-cards", key: "majolish", image: "/images/nodes/clothing.png" },
       { page: "skill-charge-time", key: "speed", image: "/images/nodes/skill_animation.png" },
       { page: "skills", key: "skill", image: "/images/nodes/voice.png" },
@@ -155,24 +151,26 @@ block content
             if question === "reward"
               -
                 const isGlowStick = item => item.startsWith("Glow Stick");
-                const everyday = itemList.slice(0, 8);
-                const others = itemList.slice(8).filter(item => !isGlowStick(item));
-              h3= t("ask.groups.everyday")
-              div.tiles
-                each item in everyday
-                  +itemTile(item)
-              h3= t("ask.groups.glow_sticks")
-              div.tiles
-                each item in itemList.filter(isGlowStick)
-                  +itemTile(item)
-              h3= t("ask.groups.others")
-              div.tiles
-                each item in others
-                  +itemTile(item)
-              h3= t("ask.groups.upgrade")
-              +sinItems(ITEMS)
+                const groups = {
+                  everyday: itemList.slice(0, 8),
+                  upgrade: ITEMS,
+                  glow_sticks: itemList.filter(isGlowStick),
+                  others: itemList.slice(8).filter(item => !isGlowStick(item)),
+                };
+                const activeGroup = Object.keys(groups).find(key => groups[key].includes(search)) || "everyday";
+              div.nav.pills.groups(role="tablist")
+                each key in Object.keys(groups)
+                  button.pill(type="button" role="tab" data-toggle="tab" data-target="#group_" + key aria-controls="group_" + key class=(key === activeGroup ? "active" : "") aria-selected=(key === activeGroup ? "true" : "false"))= t("ask.groups." + key)
+              div.tab-content
+                each items, key in groups
+                  div.tab-pane(id="group_" + key role="tabpanel" aria-label=t("ask.groups." + key) class=(key === activeGroup ? "active" : ""))
+                    if key === "upgrade"
+                      +sinItems(items)
+                    else
+                      div.tiles
+                        each item in items
+                          +itemTile(item)
             else if question === "unlock"
-              h3= t("ask.which_item")
               +sinItems(ITEMS)
             else
               div.tiles
@@ -180,6 +178,16 @@ block content
                   a.tile(href=searchPath({ item: type }) class=(type === search ? "active" : ""))
                     img(src=`/images/nodes/${type}.png` alt="")
                     = t("ask.types." + type)
+
+          if ITEMS.includes(search)
+            //- Switch to another sin without opening the picker
+            - const kind = search.replace(/ \([^)]*\)$/, "");
+            div.versions
+              span= t("ask.which_sin")
+              each sin in SINS
+                - const item = `${kind} (${sin})`;
+                a(href=searchPath({ item }) class=(item === search ? "active" : "") title=item aria-label=item)
+                  +itemImage(item)
 
         if user
           div.filters
