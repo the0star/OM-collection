@@ -47,6 +47,13 @@ router.post(
     userController.submitCardStatusChange
 );
 
+// Card art, for drawing pictures in the browser
+router.get(
+    "/:card/art.jpg",
+    loginController.isLoggedIn(),
+    cardsController.getCardArt
+);
+
 // Get card detail page
 router.get("/:card", cardsController.getCardDetailPage);
 

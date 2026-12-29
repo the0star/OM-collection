@@ -51,6 +51,12 @@ router.get(
     userController.getUserSuggestionPage
 );
 
+router.get(
+    "/top-cards",
+    loginController.isLoggedIn(),
+    userController.getTopCardsPage
+);
+
 // Account settings page
 router.get("/", loginController.isLoggedIn(), userController.getAccountPage);
 

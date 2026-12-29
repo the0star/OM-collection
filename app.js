@@ -24,6 +24,7 @@ const suggestionRouter = require("./routes/suggestions");
 const askKarasuRouter = require("./routes/askKarasu");
 
 const localizationService = require("./services/localizationService");
+const { siteURL, cardArtURL } = require("./config/site");
 
 Sentry.init({ environment: process.env.NODE_ENV, dsn: process.env.SENTRY });
 
@@ -67,6 +68,10 @@ app.use(flash());
 
 app.use((req, res, next) => {
     res.locals.cookies = req.cookies;
+    // For link previews, see views/layout.pug
+    res.locals.siteURL = (path) => siteURL(req.i18n.t("lang"), path);
+    res.locals.cardArtURL = cardArtURL;
+    res.locals.pageURL = res.locals.siteURL(req.path);
     next();
 });
 

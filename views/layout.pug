@@ -16,10 +16,13 @@ html(lang=t("lang"))
     meta(name="keywords" content="Obey Me, おべいみー, game, wiki, cards, tools, database, 攻略, pop quiz, events, nightmare, surprise guest")
     meta(property="og:title" content=title)
     meta(property="og:description" content=description?description:title+t("header"))
-    if card
-      meta(property="og:image" content=`/images/cards/S/${card.uniqueName}.jpg`)
-    else
-      meta(property="og:image" content="/images/karasu.png")
+    meta(property="og:site_name" content="Karasu-OS.com")
+    meta(property="og:type" content="website")
+    meta(property="og:url" content=pageURL)
+    //- Must be absolute URLs. Pages can pass `previewCard`, a card's uniqueName.
+    - const previewArt = previewCard || (card && card.uniqueName);
+    meta(property="og:image" content=(previewArt ? cardArtURL(previewArt) : siteURL("/images/karasu.png")))
+    meta(name="twitter:card" content="summary")
     link(rel="icon" type="image/x-icon" href="/images/favicon.ico")
     link(rel="stylesheet" href="/dist/css/main/main.css")
     script(src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js" integrity="sha256-/xUj+3OJU5yExlq6GSYGSHk7tPXikynS7ogEvDej/m4=" crossorigin="anonymous")
@@ -55,7 +58,7 @@ html(lang=t("lang"))
               a(class="dropdown-item" href="/team-builder") Team builder
               .overline ask karasu
               a(class="dropdown-item" href="/ask/dt-rewards") Devil's tree rewards
-              a(class="dropdown-item" href="/ask/card-unlock-items") Card unlock items
+              a(class="dropdown-item" href="/ask/card-unlock-items") Items to unlock devil's tree
               a(class="dropdown-item" href="/ask/majolish-cards") Majolish cards
               a(class="dropdown-item" href="/ask/skill-charge-time") Skill charging time
               a(class="dropdown-item" href="/ask/skills") Card skills
