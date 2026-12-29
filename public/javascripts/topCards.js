@@ -262,6 +262,7 @@ function drawCard(context, { x, y, width, height }, index, { name, image }) {
     context.fill();
     context.fillStyle = isFirst ? "#3b2370" : "white";
     context.font = `32px ${FONT}`;
+    context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(index + 1, x + 40, y + 42);
 }
