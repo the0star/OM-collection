@@ -6,6 +6,7 @@ const miscController = require("../controllers/miscController");
 const cardService = require("../services/cardService");
 const eventService = require("../services/eventService");
 const userService = require("../services/userService");
+const { versionOf } = require("../services/contentVersion");
 const suggestionService = require("../services/suggestionService");
 
 exports.index = function (req, res, next) {
@@ -445,10 +446,11 @@ exports.getEditCardPage = async function (req, res, next) {
         return res.render("cardEdit", {
             title: "Edit Card: " + cardData.name,
             card: cardData,
-            pendingSuggestion: await suggestionService.getSuggestion({
-                status: "pending",
-                page: "/card/" + cardData.uniqueName,
-                user: { $ne: req.user.name },
+            version: versionOf(cardData),
+            pendingSuggestion: await suggestionService.getOthersPending({
+                resource: "card",
+                identifier: cardData.uniqueName,
+                user: req.user.name,
             }),
             user: req.user,
         });
@@ -467,12 +469,16 @@ exports.addNewCard = async function (req, res) {
 };
 
 exports.updateCard = async function (req, res) {
-    let verifyTree = await cardService.isVerifiedTreeData(
-        req.params.card,
-        req.body.cardData
-    );
-    if (verifyTree.err) {
-        return res.json({ err: true, message: verifyTree.message });
+    try {
+        await suggestionService.assertCanSave({
+            resource: "card",
+            identifier: req.params.card,
+            user: req.user.name,
+            version: req.body.version,
+        });
+    } catch (e) {
+        if (!(e instanceof suggestionService.SuggestionError)) throw e;
+        return res.json({ err: true, message: e.message });
     }
 
     let result = await cardService.updateCard({
@@ -655,10 +661,6 @@ function formatPipeline2(query) {
 
     return pipeline;
 }
-
-// isVerifiedTreeData moved to services/cardService.js so non-controller
-// callers (e.g. suggestionService) can use it without controller-to-
-// controller coupling. Call cardService.isVerifiedTreeData(name, data).
 
 // TODO: use vue
 exports.getIconPage = async function (req, res, next) {

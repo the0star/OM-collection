@@ -36,7 +36,7 @@ mixin treeTemplate(node = { reward: '', type: '', requirements: [], grimmCost: '
 			div.d-none: input(type="text" name="_id" value=node._id readonly)
 			div.form-group.col-12.col-md-6.col-lg-3
 				label Name
-				input.form-control.autocomplete(type="text" value=node.reward name="reward" readonly=(node._id && node.reward !== "???"))
+				input.form-control.autocomplete(type="text" value=node.reward name="reward")
 			div.form-group.col-12.col-md-6.col-lg-3
 				label Amount
 				input.form-control(type="number" value=node.count name="count")
@@ -52,10 +52,7 @@ mixin treeTemplate(node = { reward: '', type: '', requirements: [], grimmCost: '
 			div.form-group.col-12
 				label Requirements
 				+treeCostTemplate(node.requirements)
-		if node.reward == '' ? true : false
-			button.btn.btn-outline-secondary.remove-item(type="button") Remove node
-		else
-			small.text-muted Contact admin if you need to remove an existing nodes.
+		button.btn.btn-outline-secondary.remove-item(type="button") Remove node
 		hr
 
 mixin skillTemplate(skill = { skillType: '', title: '', description: '' })
@@ -275,6 +272,7 @@ block content
 							if card && card.type === "Demon"
 								h5 Devil's Flower
 								form.form-row
+									div.d-none: input(type="text" name="_id" value=flowerNode._id readonly)
 									div.d-none: input(type="text" value="Devil's Flower" name="reward")
 									div.d-none: input(type="number" value=1 name="count")
 									div.d-none: input(type="text" name="type" value="flower")
@@ -294,7 +292,7 @@ block content
 						div.custom-control.custom-radio
 							input.custom-control-input(type="radio" name="animationType" id="inlineRadio3" value="homescreen" checked=(card&&card.animation&&card.animation==="homescreen"))
 							label.custom-control-label(for="inlineRadio3") homescreen/moving picture
-				button#submit.btn.btn-primary.mr-2(type="submit") Save
+				button#submit.btn.btn-primary.mr-2(type="submit" data-version=version) Save
 				span#cd
 
 	template#dt
@@ -319,6 +317,7 @@ block content
 					let cardData = getCardData();
 					$.post(location.pathname, {
 						cardData: cardData,
+						version: $("#submit").attr("data-version"),
 					}, function(result) {
 						if (result.err) {
 							showAlert("danger", result.message);
@@ -344,6 +343,7 @@ block content
 					setCD(60);
 					$.post(location.pathname, {
 						cardData: getCardData(),
+						version: $("#submit").attr("data-version"),
 						images: null
 					}, function(result) {
 						if (result.err) {
@@ -351,6 +351,10 @@ block content
 							return;
 						}
 						showAlert("success", result.message);
+						// Load the saved card, so new nodes have their ids.
+						setTimeout(() => {
+							location.href = "/card/" + encodeURIComponent($("#uniqueName").val()) + "/edit";
+						}, 1500);
 					});
 				}
 		else
@@ -408,13 +412,17 @@ block content
 						showAlert("warning", "You didn't make any change.")
 						return;
 					}
+					if (!validateFields()) {
+						return;
+					}
 					setCD(60);
 					$.ajax({
 						url: "/suggestion/add",
 						method: "POST",
 						data: {
 							page: location.pathname.replace("/edit", ''),
-							data: newData
+							data: newData,
+							version: $("#submit").attr("data-version")
 						}
 					}).done(function(result) {
 						$("#suggestionModal").modal("show");
@@ -435,7 +443,8 @@ block content
 					$("#duplicatePendingModal").modal("hide");
 					$.post("/suggestion/replace", {
 						page: location.pathname.replace("/edit", ''),
-						data: pendingNewData
+						data: pendingNewData,
+						version: $("#submit").attr("data-version")
 					}).done(function() {
 						pendingNewData = null;
 						$("#suggestionModal").modal("show");

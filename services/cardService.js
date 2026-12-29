@@ -397,55 +397,79 @@ exports.findSkills = async function (keyword, user, owned) {
 };
 
 /**
- * Verify that a candidate card payload preserves the existing reward-tree
- * ("dt") structure: every node from the saved card must reappear in the
- * incoming data with a matching _id (the suggester is allowed to leave
- * _id blank, in which case we copy it forward).
+ * Match a submitted tree to the card's current one by node id, so names and
+ * types can be corrected and two nodes can share a name.
  *
- * Returns { err: null } on success or { err: true, message } on a
- * structural mismatch. Mutates `data.dt` in place to fill in missing _ids.
+ * Users' collections refer to nodes by id, so a missing node is an error
+ * unless its id is listed in `data.removedNodes`.
  *
- * Lives here (not in cardsController) so that any layer can call it
- * without controllers depending on other controllers.
+ * Returns { err, message } or { err: null, dt, removed }.
  */
-exports.isVerifiedTreeData = async function (name, data) {
-    try {
-        let card = await exports.getCard({ uniqueName: name });
-
-        if (!card || !card.dt || card.dt.length === 0) {
-            return { err: null };
-        }
-
-        for (const node of card.dt) {
-            if (node.reward === "???") {
-                continue;
-            }
-
-            // newNode = same node reward in new data
-            let newNode = data.dt.find(
-                (element) =>
-                    element.reward === node.reward && element.type === node.type
-            );
-
-            if (!newNode) {
-                return { err: true, message: node.reward + " is removed." };
-            }
-
-            if (!newNode._id) {
-                newNode._id = node._id;
-            } else if (newNode._id && newNode._id != node._id) {
-                return {
-                    err: true,
-                    message: node.reward + " has mismatched id.",
-                };
-            }
-        }
-
-        return { err: null };
-    } catch (e) {
-        Sentry.captureException(e);
-        return { err: true, message: e.message };
+exports.reconcileTree = function (currentTree, data) {
+    const fail = (message) => ({ err: true, message });
+    const current = new Map(
+        (currentTree || []).map((node) => [String(node._id), node])
+    );
+    const submitted = data.dt || [];
+    if (
+        !Array.isArray(submitted) ||
+        submitted.some((node) => !node || typeof node !== "object")
+    ) {
+        return fail("The card tree is invalid.");
     }
+    if (submitted.filter((node) => node.type === "flower").length > 1) {
+        return fail("A card can only have one Devil's Flower.");
+    }
+
+    const used = new Set();
+    for (const node of submitted) {
+        if (!node.reward || !node.type) {
+            return fail("Every tree node needs a name and a type.");
+        }
+        if (!node._id) continue;
+        const id = String(node._id);
+        if (!current.has(id)) {
+            return fail(
+                `"${node.reward}" has an id that isn't in this card's tree.`
+            );
+        }
+        if (used.has(id)) {
+            return fail(`"${node.reward}" has the same id as another node.`);
+        }
+        used.add(id);
+    }
+
+    const removedIds = new Set([].concat(data.removedNodes || []).map(String));
+    const unused = (id) => !used.has(id) && !removedIds.has(id);
+
+    // A node without an id is new, unless it's one we have that was sent
+    // without its id (e.g. in older suggestions).
+    const dt = submitted.map((node) => {
+        if (node._id) return node;
+        const newNode = { ...node };
+        delete newNode._id;
+        const match = [...current].find(
+            ([id, old]) =>
+                unused(id) &&
+                old.type === node.type &&
+                (old.type === "flower" || old.reward === node.reward)
+        );
+        if (!match) return newNode;
+        used.add(match[0]);
+        return { ...newNode, _id: match[0] };
+    });
+
+    const missing = [...current].find(([id]) => unused(id));
+    if (missing) {
+        return fail(
+            `"${missing[1].reward}" is missing from the tree. To delete a node, use its "Remove node" button.`
+        );
+    }
+    return {
+        err: null,
+        dt,
+        removed: [...current.keys()].filter((id) => !used.has(id)),
+    };
 };
 
 exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
@@ -458,9 +482,18 @@ exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
             return { err: true, message: UNSAFE_TEXT_MESSAGE };
         }
 
+        const current = await exports.getCard({
+            uniqueName: originalUniqueName,
+        });
+        if (!current) {
+            return { err: true, message: "Card not found." };
+        }
+        const tree = exports.reconcileTree(current.dt, cardData);
+        if (tree.err) return tree;
+
         const card = await Cards.findOneAndUpdate(
             { uniqueName: originalUniqueName },
-            cardData,
+            { ...cardData, dt: tree.dt },
             { returnDocument: "after" }
         );
         if (!card) {
@@ -474,6 +507,9 @@ exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
                 originalUniqueName,
                 newUniqueName
             );
+        }
+        if (tree.removed.length > 0) {
+            await userService.removeNodesFromCollections(tree.removed);
         }
 
         await Revisions.create({

@@ -4,7 +4,8 @@
  * This module owns all business logic for the user-submitted edit workflow:
  *   submit  -> createSuggestion / replacePendingSuggestion
  *   moderate-> approveSuggestion / refuseSuggestion
- *   query   -> getSuggestionById / getPendingSuggestion / listPendingSuggestions
+ *   query   -> getSuggestionById / getOthersPending / listPendingSuggestions
+ *   guard   -> assertCanSave (also used by direct saves)
  *   bulk    -> refuseAllPendingFrom (used when a user is banned)
  *
  * Error contract: on the unhappy path these functions THROW a
@@ -19,6 +20,7 @@ const Sentry = require("@sentry/node");
 const Suggestions = require("../models/suggestions.js");
 const cardService = require("./cardService");
 const eventService = require("./eventService");
+const { versionOf } = require("./contentVersion");
 const { hasUnsafeText, UNSAFE_TEXT_MESSAGE } = require("./inputSafety");
 
 // -- Errors --------------------------------------------------------------
@@ -34,6 +36,8 @@ class SuggestionError extends Error {
 SuggestionError.codes = Object.freeze({
     NOT_FOUND: "NOT_FOUND",
     DUPLICATE_PENDING: "DUPLICATE_PENDING",
+    PAGE_LOCKED: "PAGE_LOCKED",
+    OUTDATED: "OUTDATED",
     INVALID_PAYLOAD: "INVALID_PAYLOAD",
     INVALID_RESOURCE: "INVALID_RESOURCE",
     UPDATE_FAILED: "UPDATE_FAILED",
@@ -196,14 +200,6 @@ exports.getSuggestionById = async function (id) {
 };
 
 /**
- * Find a single pending suggestion by ({user, page}) for the duplicate
- * check. Returns the lean document or null. Does not throw on miss.
- */
-exports.getPendingSuggestion = async function ({ user, page }) {
-    return await Suggestions.findOne({ user, page, status: "pending" }).lean();
-};
-
-/**
  * List pending suggestions. `sort` defaults to {} (mongo's natural order,
  * which matches the previous behavior).
  */
@@ -211,19 +207,105 @@ exports.listPendingSuggestions = async function ({ sort = {} } = {}) {
     return await Suggestions.find({ status: "pending" }).sort(sort).lean();
 };
 
-// -- Backwards-compat shim ----------------------------------------------
-// Old callers (e.g. cardsController.editCardPage) still call
-// `suggestionService.getSuggestion({status, page, user: {$ne}})`. Keep
-// the old name returning a lean doc or null, so we don't break those
-// call sites in this PR.
-exports.getSuggestion = async function (query = {}) {
-    try {
-        return await Suggestions.findOne(query).lean();
-    } catch (e) {
-        Sentry.captureException(e);
-        return null; // was `[]` — wrong shape, never matched what callers expected
-    }
+// -- Guards --------------------------------------------------------------
+
+/**
+ * Pending suggestions for one card or event. Compares the parsed page rather
+ * than the raw string: the same page can be percent-encoded differently, and
+ * older records have no resource/identifier.
+ */
+async function findPending(resource, identifier) {
+    const pending = await Suggestions.find(
+        { status: "pending" },
+        "user page resource identifier createdAt"
+    )
+        .sort({ _id: 1 })
+        .lean();
+    return pending
+        .map(normalizeRecord)
+        .filter((s) => s.resource === resource && s.identifier === identifier);
+}
+
+/** Oldest pending suggestion on this card/event by anyone but `user`. */
+exports.getOthersPending = async function ({ resource, identifier, user }) {
+    const pending = await findPending(resource, identifier);
+    return pending.find((s) => s.user !== user) || null;
 };
+
+function getResource(resource, identifier) {
+    return resource === "card"
+        ? cardService.getCard({ uniqueName: identifier })
+        : eventService.getEvent({ "name.en": identifier });
+}
+
+const lockedError = () =>
+    new SuggestionError(
+        SuggestionError.codes.PAGE_LOCKED,
+        "Someone else's edit to this page is waiting for review. Please try again once it has been reviewed."
+    );
+
+/**
+ * Every edit, direct or suggested, must pass this before it is saved: nobody
+ * else has a pending edit on the page, and it hasn't changed since the editor
+ * opened it. `version` is what the edit page was given (see contentVersion).
+ * Returns the current card/event.
+ */
+exports.assertCanSave = async function ({
+    resource,
+    identifier,
+    user,
+    version,
+}) {
+    if (await exports.getOthersPending({ resource, identifier, user })) {
+        throw lockedError();
+    }
+    const current = await getResource(resource, identifier);
+    if (!current) {
+        throw new SuggestionError(
+            SuggestionError.codes.NOT_FOUND,
+            `This ${resource} no longer exists.`
+        );
+    }
+    if (versionOf(current) !== version) {
+        throw new SuggestionError(
+            SuggestionError.codes.OUTDATED,
+            "This page has changed since you opened it. Please reload it and redo your edit."
+        );
+    }
+    return current;
+};
+
+/** Shared checks for submitting or replacing a suggestion. */
+async function prepareSubmission({ user, page, data, version }) {
+    const { resource, identifier } = parsePage(page);
+    const body = coerceData(data);
+    assertSafeSubmission(page, body);
+    const current = await exports.assertCanSave({
+        resource,
+        identifier,
+        user,
+        version,
+    });
+    if (resource === "card") {
+        const tree = cardService.reconcileTree(current.dt, body);
+        if (tree.err) {
+            throw new SuggestionError(
+                SuggestionError.codes.INVALID_PAYLOAD,
+                tree.message
+            );
+        }
+        body.dt = tree.dt;
+    }
+    return {
+        user,
+        resource,
+        identifier,
+        page,
+        data: body,
+        baseVersion: version,
+        status: "pending",
+    };
+}
 
 // -- Submission ----------------------------------------------------------
 
@@ -232,20 +314,16 @@ exports.getSuggestion = async function (query = {}) {
  * suggestion on the same page, throw DUPLICATE_PENDING with the existing
  * suggestion attached so the controller can present a choice.
  *
- *   const s = await createSuggestion({ user, page, data });
+ *   const s = await createSuggestion({ user, page, data, version });
  *
  * `data` may be an object or a JSON string.
  */
-exports.createSuggestion = async function ({ user, page, data }) {
-    const parsed = parsePage(page);
-    const body = coerceData(data);
-    assertSafeSubmission(page, body);
+exports.createSuggestion = async function (submission) {
+    const doc = await prepareSubmission(submission);
+    const { resource, identifier, user } = doc;
 
-    const existing = await Suggestions.findOne({
-        user,
-        page,
-        status: "pending",
-    }).lean();
+    const pending = await findPending(resource, identifier);
+    const existing = pending.find((s) => s.user === user);
     if (existing) {
         throw new SuggestionError(
             SuggestionError.codes.DUPLICATE_PENDING,
@@ -254,44 +332,34 @@ exports.createSuggestion = async function ({ user, page, data }) {
         );
     }
 
-    return await Suggestions.create({
-        user,
-        resource: parsed.resource,
-        identifier: parsed.identifier,
-        page: parsed.page,
-        data: body,
-        status: "pending",
-    });
+    const created = await Suggestions.create(doc);
+
+    // Two people can pass the checks at the same moment: the first one wins.
+    const [first] = await findPending(resource, identifier);
+    if (first && String(first._id) !== String(created._id)) {
+        await Suggestions.deleteOne({ _id: created._id });
+        throw lockedError();
+    }
+    return created;
 };
 
 /**
- * Replace the user's existing pending suggestion on this page with new
- * data. If there is no existing pending suggestion, create one. This is
- * the explicit-overwrite path triggered by the "Replace with this edit"
- * button in the new duplicate-handling modal.
+ * Replace the user's pending suggestion on this page with new data. If it was
+ * reviewed in the meantime, create a new one. This is the explicit-overwrite
+ * path behind "Replace with new edit" in the duplicate-handling modal.
  */
-exports.replacePendingSuggestion = async function ({ user, page, data }) {
-    const parsed = parsePage(page);
-    const body = coerceData(data);
-    assertSafeSubmission(page, body);
-
-    return await Suggestions.findOneAndUpdate(
-        { user, page, status: "pending" },
-        {
-            $set: {
-                user,
-                resource: parsed.resource,
-                identifier: parsed.identifier,
-                page: parsed.page,
-                data: body,
-                status: "pending",
-                reason: "",
-                decidedBy: null,
-                decidedAt: null,
-            },
-        },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
+exports.replacePendingSuggestion = async function (submission) {
+    const doc = await prepareSubmission(submission);
+    const pending = await findPending(doc.resource, doc.identifier);
+    const own = pending.find((s) => s.user === doc.user);
+    const replaced =
+        own &&
+        (await Suggestions.findOneAndUpdate(
+            { _id: own._id, status: "pending" },
+            { $set: doc },
+            { new: true }
+        ));
+    return replaced || (await exports.createSuggestion(submission));
 };
 
 // -- Moderation ----------------------------------------------------------
@@ -318,17 +386,22 @@ exports.approveSuggestion = async function ({
     const data =
         editedData === undefined ? suggestion.data : coerceData(editedData);
 
-    if (suggestion.resource === "card") {
-        const verify = await cardService.isVerifiedTreeData(
-            suggestion.identifier,
-            data
+    // Saves are blocked while an edit is pending, so this only happens if the
+    // card/event was changed another way (e.g. directly in the database).
+    if (suggestion.baseVersion) {
+        const current = await getResource(
+            suggestion.resource,
+            suggestion.identifier
         );
-        if (verify.err) {
+        if (current && versionOf(current) !== suggestion.baseVersion) {
             throw new SuggestionError(
-                SuggestionError.codes.INVALID_PAYLOAD,
-                verify.message
+                SuggestionError.codes.OUTDATED,
+                "This page has changed since the edit was suggested, so approving it would undo the newer changes. Please refuse it and ask for a new one."
             );
         }
+    }
+
+    if (suggestion.resource === "card") {
         // Revisions record `user` = the writer. We now use the approver
         // (was the suggester, which obscured the audit trail). The
         // suggester credit is preserved on the Suggestion record itself

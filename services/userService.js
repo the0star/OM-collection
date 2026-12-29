@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Sentry = require("@sentry/node");
 const suggestionService = require("../services/suggestionService");
 const Users = require("../models/users.js");
@@ -497,6 +498,15 @@ const getCardCountInCollections = function (card, collection) {
     let countCondition = {};
     countCondition[`cards.${collection}`] = card;
     return Users.countDocuments(countCondition);
+};
+
+/** Forget deleted tree nodes. Ids are stored as strings or ObjectIds. */
+exports.removeNodesFromCollections = async function (ids) {
+    const stored = ids.flatMap((id) => [id, new mongoose.Types.ObjectId(id)]);
+    await Users.updateMany(
+        { tree: { $in: stored } },
+        { $pull: { tree: { $in: stored } } }
+    );
 };
 
 exports.renameCardInCollections = function (oldName, newName) {

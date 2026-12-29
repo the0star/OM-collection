@@ -1,4 +1,5 @@
 let originalData;
+let removedNodes = []; // ids of existing tree nodes to delete
 let selectPickerOptions = {
     liveSearch: true,
     style: "",
@@ -30,7 +31,18 @@ $(document).on("click", ".add-item", function () {
     $(".item-select").selectpicker(selectPickerOptions);
 });
 $(document).on("click", ".remove-item", function () {
-    $(this).parent().remove();
+    const node = $(this).parent();
+    const id = node.find("input[name='_id']").val();
+    if (id) {
+        const name = node.find("input[name='reward']").val();
+        const question =
+            "Remove " +
+            name +
+            "? Users who unlocked it will lose it from their collection.";
+        if (!confirm(question)) return;
+        removedNodes.push(id);
+    }
+    node.remove();
 });
 
 function fillUniqueName() {
@@ -48,6 +60,10 @@ function validateFields() {
     }
     if (!$("#name").val() || !uniqueName) {
         showAlert("danger", "Name and unique name must be filled");
+        return false;
+    }
+    if (getTreeRewards().some((node) => !node.reward || !node.type)) {
+        showAlert("danger", "Every tree node needs a name and a type");
         return false;
     }
     return true;
@@ -70,6 +86,9 @@ function getCardData() {
     };
     if (data.rarity === "UR+") {
         data.animation = $("input[name='animationType']:checked").val();
+    }
+    if (removedNodes.length > 0) {
+        data.removedNodes = removedNodes;
     }
     return data;
 }
@@ -155,7 +174,8 @@ function getTreeRewards() {
         rewards.push(node);
     });
 
-    rewards = rewards.filter((x) => x.reward && x.type);
+    // Skip unfinished new nodes. Existing ones stay, so validation catches them.
+    rewards = rewards.filter((x) => x._id || (x.reward && x.type));
 
     return rewards;
 }
