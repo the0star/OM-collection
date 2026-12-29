@@ -1,0 +1,477 @@
+#ask {
+    --highlight: rgb(244, 181, 74);
+    --tint: rgba(141, 111, 226, 0.15);
+    --line: rgba(128, 128, 128, 0.3);
+}
+
+/* Karasu and what they say */
+
+.karasu {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.crow {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #59319f, #db9efb);
+}
+
+.crow img {
+    width: 48px;
+}
+
+.bubble {
+    position: relative;
+    margin: 0;
+    padding: 0.8rem 1.2rem;
+    border-radius: 16px;
+    background: var(--tint);
+    font-size: 1.15rem;
+}
+
+.bubble::before {
+    content: "";
+    position: absolute;
+    top: calc(50% - 8px);
+    left: -10px;
+    border: 8px solid transparent;
+    border-right: 10px solid var(--tint);
+    border-left: 0;
+}
+
+/* The five questions */
+
+.questions {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.questions a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.8rem 0.5rem;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    background: var(--body-bg);
+    line-height: 1.2;
+    text-align: center;
+}
+
+.questions img {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+}
+
+.questions a,
+.tile,
+.pill {
+    color: inherit;
+}
+
+.questions a:hover,
+.tile:hover,
+.pill:hover {
+    color: inherit;
+    text-decoration: none;
+    border-color: rgb(141, 111, 226);
+}
+
+#ask .questions a.active,
+#ask .tile.active,
+#ask .pill.active {
+    border-color: var(--highlight);
+}
+
+/* The search */
+
+.sentence {
+    font-size: 1.25rem;
+    line-height: 1.9;
+}
+
+.blank {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0.25rem;
+    padding: 0.1rem 0.8rem;
+    border: 0;
+    border-bottom: 3px solid var(--highlight);
+    border-radius: 8px 8px 0 0;
+    background: rgba(244, 181, 74, 0.15);
+    color: inherit;
+    line-height: 1.6;
+}
+
+.blank img {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+}
+
+#picker {
+    padding-top: 0.25rem;
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 0.5rem;
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem 0.25rem;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: var(--tint);
+    font-size: 0.8rem;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.tile img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+/* Bootstrap shows the active tab as a block */
+.tab-content > .tiles.active {
+    display: grid;
+}
+
+.tab-content > .tiles:not(.active) {
+    display: none;
+}
+
+.groups {
+    margin: 0.5rem 0 0.9rem;
+}
+
+button.pill {
+    color: inherit;
+}
+
+/* The sins sit on top of their items, like the tabs of a folder */
+
+.sin-items {
+    overflow: hidden;
+    margin-top: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+}
+
+.sin-items .tab-content {
+    padding: 0.75rem;
+}
+
+.sins {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    border-bottom: 1px solid var(--line);
+    background: var(--tint);
+}
+
+.sins button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.6rem 0;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: inherit;
+}
+
+.sins button:hover {
+    background: var(--tint);
+}
+
+.sins button.active {
+    border-color: var(--highlight);
+    background: var(--body-bg);
+    font-weight: bold;
+}
+
+.sins img {
+    width: 26px;
+    height: 26px;
+}
+
+/* The chosen item in every sin's colour, while the picker is closed */
+
+.versions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+}
+
+.versions span {
+    margin-right: 0.25rem;
+}
+
+.versions a {
+    padding: 0.2rem;
+    border: 2px solid transparent;
+    border-radius: 10px;
+}
+
+.versions a:hover {
+    background: var(--tint);
+}
+
+.versions a.active {
+    border-color: var(--highlight);
+    background: rgba(244, 181, 74, 0.15);
+}
+
+.versions img {
+    display: block;
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+}
+
+#picker.show ~ .versions,
+#picker.collapsing ~ .versions {
+    display: none;
+}
+
+.pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.sentence .pills {
+    display: inline-flex;
+    margin: 0 0.25rem;
+}
+
+.pill {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.8rem;
+    border: 2px solid transparent;
+    border-radius: 2rem;
+    background: var(--tint);
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+.keyword {
+    display: flex;
+    gap: 0.5rem;
+    max-width: 520px;
+    margin-bottom: 0.75rem;
+}
+
+.keyword .btn {
+    flex: none;
+}
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin: 0.9rem 0 0;
+}
+
+p.filters {
+    display: block;
+}
+
+.filters label {
+    margin: 0;
+}
+
+.filters input {
+    margin-right: 0.4rem;
+}
+
+/* Results */
+
+.summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin: 1.5rem 0 0.5rem;
+}
+
+#results {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+#results.faces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.faces img,
+.card-link img {
+    border-radius: 9px;
+}
+
+.card-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.card-link b,
+.card-link small {
+    display: block;
+}
+
+.nodes {
+    margin: 0.6rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.nodes + .nodes {
+    margin-top: 0;
+}
+
+.nodes li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.nodes li > img {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+.reward {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.requirements {
+    display: flex;
+    flex: none;
+    gap: 0.3rem;
+}
+
+.requirement {
+    padding: 2px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    text-align: center;
+}
+
+.requirement.match {
+    background: rgba(244, 181, 74, 0.3);
+}
+
+.requirement img {
+    display: block;
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+}
+
+.grimm {
+    flex: none;
+    width: 4.4rem;
+    font-size: 0.9rem;
+    text-align: right;
+}
+
+.grimm img {
+    width: 16px;
+    margin-right: 0.2rem;
+}
+
+.skill {
+    margin-top: 0.75rem;
+}
+
+.skill > * {
+    display: block;
+}
+
+.skill mark {
+    padding: 0;
+    border-radius: 3px;
+    background: rgba(244, 181, 74, 0.35);
+    color: inherit;
+}
+
+@media (max-width: 767px) {
+    .sins button {
+        flex-direction: column;
+        gap: 0.2rem;
+        font-size: 0.65rem;
+    }
+
+    .versions span {
+        flex-basis: 100%;
+    }
+
+    .questions {
+        display: flex;
+        margin-right: -15px; /* to the edge of the screen */
+        padding-bottom: 0.4rem;
+        overflow-x: auto;
+    }
+
+    .questions a {
+        flex: none;
+        width: 118px;
+    }
+
+    .sentence {
+        font-size: 1.15rem;
+    }
+
+    #results {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .nodes li {
+        flex-wrap: wrap;
+    }
+
+    .reward {
+        flex: 1 1 70%;
+    }
+
+    .requirements {
+        flex: 1;
+        padding-left: 38px;
+    }
+}

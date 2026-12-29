@@ -133,6 +133,79 @@
         "private": "Private",
         "friend_id_instruction": "Phone > Add Friends > Your ID"
     },
+    "ask": {
+        "title": "Ask Karasu",
+        "says": {
+            "reward": "Pick a reward and I'll tell you who has it!",
+            "unlock": "Tell me an item and I'll find the cards that need it.",
+            "majolish": "Looking for outfits, music or chats?",
+            "speed": "In a hurry? Let's find quick skills.",
+            "skill": "Tell me a word and I'll search every skill."
+        },
+        "tabs": {
+            "reward": "Rewards",
+            "unlock": "Use this item",
+            "majolish": "Majolish",
+            "speed": "Charging speed",
+            "skill": "Card skills"
+        },
+        "questions": {
+            "reward": "Which cards give {{gap}} in their devil's tree?",
+            "unlock": "Which cards need {{gap}} to unlock their devil's tree?",
+            "majolish": "Which cards give {{gap}}?",
+            "speed": "Which cards have {{gap}} charging skills?",
+            "skill": "Which skills mention…"
+        },
+        "pick": "pick one",
+        "which_sin": "Which sin?",
+        "fast": "fast",
+        "slow": "slow",
+        "keyword": "Type a word",
+        "ask": "Ask",
+        "owned": "Only cards I own",
+        "hide_unlocked": "Hide nodes I've unlocked",
+        "login_note": " to see only the cards you own.",
+        "card": "{{n}} card",
+        "node": "{{n}} node in devil's trees",
+        "match": "{{n}} matching node",
+        "show_nodes": "Show {{n}} more",
+        "show_more": "Show more",
+        "speed_note": "SSR and above only",
+        "no_cards": "Karasu looked everywhere, but no card matches.",
+        "no_skills": "Karasu couldn't find “{{keyword}}”.",
+        "no_skills_hint": "Try one of the words above, or check the spelling.",
+        "groups": {
+            "everyday": "Everyday things",
+            "glow_sticks": "Glow sticks",
+            "others": "Gifts and more",
+            "upgrade": "Upgrade items"
+        },
+        "types": {
+            "bgm": "music",
+            "wallpaper": "wallpapers",
+            "clothing": "clothing",
+            "voice": "voice lines",
+            "chat": "chats",
+            "home_picture": "home pictures"
+        },
+        "nodes": {
+            "level_up": "Rank up",
+            "icon": "Icon",
+            "item": "Item",
+            "bgm": "Music",
+            "voice": "Voice line",
+            "chat": "Chat",
+            "home_picture": "Home picture",
+            "clothing": "Clothing",
+            "wallpaper": "Wallpaper",
+            "flower": "Devil's Flower",
+            "skill_animation": "Skill animation",
+            "moving_picture": "Moving picture"
+        },
+        "match_plural": "{{n}} matching nodes",
+        "card_plural": "{{n}} cards",
+        "node_plural": "{{n}} nodes in devil's trees"
+    },
     "rankings": {
         "top_all": "Top cards",
         "top_character": "Top {{character}} cards",
@@ -158,7 +231,6 @@
         "question": "What are yours?",
         "choose": "Choose up to 5 favourites",
         "order": "Your top cards",
-        "add": "Add {{card}}",
         "move_up": "Move up",
         "move_down": "Move down",
         "remove": "Remove",

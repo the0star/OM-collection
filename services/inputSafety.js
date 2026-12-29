@@ -23,3 +23,8 @@ exports.isValidEmail = function (email) {
         /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email)
     );
 };
+
+/** Escape text that is searched for with a regular expression. */
+exports.escapeRegExp = function (str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};

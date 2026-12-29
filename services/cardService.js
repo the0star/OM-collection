@@ -5,7 +5,11 @@ const Sentry = require("@sentry/node");
 const createError = require("http-errors");
 
 const userService = require("../services/userService");
-const { hasUnsafeText, UNSAFE_TEXT_MESSAGE } = require("./inputSafety");
+const {
+    hasUnsafeText,
+    UNSAFE_TEXT_MESSAGE,
+    escapeRegExp,
+} = require("./inputSafety");
 
 const skillCharge = require("../staticData/skills.json");
 
@@ -257,6 +261,21 @@ const getOwnedFilter = function (user) {
     ];
 };
 
+/**
+ * Undo an $unwind: one result per card, in the same order, with the values of
+ * the unwound `field` in an array.
+ */
+function groupByCard(results, field) {
+    const cards = new Map();
+    for (const result of results) {
+        if (!cards.has(result.uniqueName)) {
+            cards.set(result.uniqueName, { ...result, [field]: [] });
+        }
+        cards.get(result.uniqueName)[field].push(result[field]);
+    }
+    return [...cards.values()];
+}
+
 const findTreeNodes = async function (
     matchField,
     matchValue,
@@ -290,8 +309,11 @@ const findTreeNodes = async function (
         doc = doc.filter((x) => !nodes.includes(x.dt._id));
     }
 
-    return doc;
+    return groupByCard(doc, "dt");
 };
+
+/** Whether any devil's tree has a node with this value, e.g. "dt.reward". */
+exports.hasTreeNodes = (field, value) => Cards.exists({ [field]: value });
 
 exports.getTreeNodesWithRewardItem = async function (
     item,
@@ -350,6 +372,7 @@ exports.getCardsWithChargeSpeed = async function (speed, user, owned) {
             $project: {
                 name: 1,
                 uniqueName: 1,
+                ja_name: 1,
             },
         }
     );
@@ -358,6 +381,7 @@ exports.getCardsWithChargeSpeed = async function (speed, user, owned) {
 };
 
 exports.findSkills = async function (keyword, user, owned) {
+    const pattern = new RegExp(escapeRegExp(keyword), "i");
     let pipeline = [
         {
             $sort: {
@@ -380,10 +404,10 @@ exports.findSkills = async function (keyword, user, owned) {
         },
         {
             $match: {
-                "skills.description": {
-                    $regex: keyword,
-                    $options: "i",
-                },
+                $or: [
+                    { "skills.title": pattern },
+                    { "skills.description": pattern },
+                ],
             },
         },
     ];
@@ -393,7 +417,7 @@ exports.findSkills = async function (keyword, user, owned) {
         pipeline = pipeline.concat(ownedFilter);
     }
 
-    return await Cards.aggregate(pipeline);
+    return groupByCard(await Cards.aggregate(pipeline), "skills");
 };
 
 /**

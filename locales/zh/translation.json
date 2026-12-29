@@ -70,6 +70,79 @@
         "public": "公開",
         "private": "僅自己可見"
     },
+    "ask": {
+        "title": "問問 Karasu",
+        "says": {
+            "reward": "選一個獎勵，我來告訴你哪些卡片有！",
+            "unlock": "告訴我道具，我來找需要它的卡片。",
+            "majolish": "在找服裝、音樂或聊天嗎？",
+            "speed": "趕時間嗎？來找充能快的技能。",
+            "skill": "輸入一個字詞，我會搜尋所有技能。"
+        },
+        "tabs": {
+            "reward": "獎勵",
+            "unlock": "解鎖惡魔樹所需道具",
+            "majolish": "Majolish",
+            "speed": "充能速度",
+            "skill": "卡片技能"
+        },
+        "questions": {
+            "reward": "哪些卡片的惡魔樹會給{{gap}}？",
+            "unlock": "哪些卡片需要{{gap}}來解鎖惡魔樹？",
+            "majolish": "哪些卡片會給{{gap}}？",
+            "speed": "哪些卡片的技能充能{{gap}}？",
+            "skill": "哪些技能提到…"
+        },
+        "pick": "請選擇",
+        "which_sin": "哪種屬性？",
+        "fast": "快",
+        "slow": "慢",
+        "keyword": "輸入字詞（英文）",
+        "ask": "詢問",
+        "owned": "只顯示我擁有的卡片",
+        "hide_unlocked": "隱藏已解鎖的格子",
+        "login_note": "後即可只顯示你擁有的卡片。",
+        "card": "{{n}} 張卡片",
+        "node": "惡魔樹中共 {{n}} 格",
+        "match": "{{n}} 格符合",
+        "show_nodes": "再顯示 {{n}} 個",
+        "show_more": "顯示更多",
+        "speed_note": "僅限 SSR 以上",
+        "no_cards": "找不到符合的卡片。",
+        "no_skills": "找不到「{{keyword}}」。",
+        "no_skills_hint": "試試上面的字詞，或檢查拼字。",
+        "groups": {
+            "everyday": "常用道具",
+            "glow_sticks": "螢光棒",
+            "others": "禮物及其他",
+            "upgrade": "強化道具"
+        },
+        "types": {
+            "bgm": "音樂",
+            "wallpaper": "桌布",
+            "clothing": "服裝",
+            "voice": "語音",
+            "chat": "聊天",
+            "home_picture": "主頁圖片"
+        },
+        "nodes": {
+            "level_up": "等級提升",
+            "icon": "圖示",
+            "item": "道具",
+            "bgm": "音樂",
+            "voice": "語音",
+            "chat": "聊天",
+            "home_picture": "主頁圖片",
+            "clothing": "服裝",
+            "wallpaper": "桌布",
+            "flower": "惡魔之花",
+            "skill_animation": "技能動畫",
+            "moving_picture": "動態圖片"
+        },
+        "match_plural": "{{n}} 格符合",
+        "card_plural": "{{n}} 張卡片",
+        "node_plural": "惡魔樹中共 {{n}} 格"
+    },
     "rankings": {
         "top_all": "人氣卡片",
         "top_character": "{{character}}人氣卡片",
@@ -95,7 +168,6 @@
         "question": "你的呢？",
         "choose": "從收藏中選擇最多 5 張",
         "order": "已選卡片",
-        "add": "加入 {{card}}",
         "move_up": "上移",
         "move_down": "下移",
         "remove": "移除",
