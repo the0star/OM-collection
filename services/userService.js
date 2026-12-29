@@ -1,5 +1,6 @@
 const Sentry = require("@sentry/node");
 const suggestionService = require("../services/suggestionService");
+const { escapeRegExp } = require("./inputSafety");
 const Users = require("../models/users.js");
 
 /**
@@ -10,10 +11,6 @@ const Users = require("../models/users.js");
 function usernameRegExp(username) {
     if (typeof username !== "string" || !username) return null;
     return new RegExp("^" + escapeRegExp(username) + "$", "i");
-}
-
-function escapeRegExp(str) {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 exports.getUser = async function (username) {

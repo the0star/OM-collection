@@ -5,7 +5,11 @@ const Sentry = require("@sentry/node");
 const createError = require("http-errors");
 
 const userService = require("../services/userService");
-const { hasUnsafeText, UNSAFE_TEXT_MESSAGE } = require("./inputSafety");
+const {
+    hasUnsafeText,
+    UNSAFE_TEXT_MESSAGE,
+    escapeRegExp,
+} = require("./inputSafety");
 
 const skillCharge = require("../staticData/skills.json");
 
@@ -293,6 +297,9 @@ const findTreeNodes = async function (
     return doc;
 };
 
+/** Whether any devil's tree has a node with this value, e.g. "dt.reward". */
+exports.hasTreeNodes = (field, value) => Cards.exists({ [field]: value });
+
 exports.getTreeNodesWithRewardItem = async function (
     item,
     user,
@@ -381,7 +388,7 @@ exports.findSkills = async function (keyword, user, owned) {
         {
             $match: {
                 "skills.description": {
-                    $regex: keyword,
+                    $regex: escapeRegExp(keyword),
                     $options: "i",
                 },
             },
