@@ -34,6 +34,7 @@ $(document).ready(function () {
     });
 
     $("#savePicture").on("click", savePicture);
+    $("#copyPicture").on("click", copyPicture);
 });
 
 const getCard = (button) => ({
@@ -61,28 +62,48 @@ function update() {
     drawPicture();
 }
 
-function savePicture() {
-    if (picked.length === 0) {
-        return showAlert("warning", getText("nonePicked"));
-    }
-    if (!isDrawn) return;
+const getPicture = () =>
+    new Promise((resolve) => $("#picture")[0].toBlob(resolve));
 
-    $("#picture")[0].toBlob(async function (blob) {
-        const file = new File([blob], "my-top-cards.png", { type: blob.type });
-        // On phones the share menu can post the picture or save it to photos
-        if (
-            window.matchMedia("(pointer: coarse)").matches &&
-            navigator.canShare?.({ files: [file] })
-        ) {
-            // Rejects if the menu is closed without sharing
-            return navigator.share({ files: [file] }).catch(() => {});
-        }
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = file.name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    });
+/** Whether there is a finished picture. Tells the user if no card is picked. */
+function hasPicture() {
+    if (picked.length === 0) showAlert("warning", getText("nonePicked"));
+    return picked.length > 0 && isDrawn;
+}
+
+async function savePicture() {
+    if (!hasPicture()) return;
+
+    const blob = await getPicture();
+    const file = new File([blob], "my-top-cards.png", { type: blob.type });
+    // On phones the share menu can post the picture or save it to photos
+    if (
+        window.matchMedia("(pointer: coarse)").matches &&
+        navigator.canShare?.({ files: [file] })
+    ) {
+        // Rejects if the menu is closed without sharing
+        return navigator.share({ files: [file] }).catch(() => {});
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function copyPicture() {
+    if (!hasPicture()) return;
+
+    try {
+        // Safari only allows this right after the click, so the picture is
+        // passed as a promise instead of being awaited first.
+        const item = new ClipboardItem({ "image/png": getPicture() });
+        await navigator.clipboard.write([item]);
+        showAlert("success", getText("copied"));
+    } catch (e) {
+        console.error(e);
+        showAlert("danger", getText("copyError"));
+    }
 }
 
 /* Drawing */
@@ -105,7 +126,7 @@ async function drawPicture() {
     const cards = [...picked];
     const face = getText("face");
     isDrawn = false;
-    $("#savePicture").prop("disabled", cards.length > 0);
+    $("#savePicture, #copyPicture").prop("disabled", cards.length > 0);
 
     try {
         const [logo, faceImage, ...art] = await Promise.all([
@@ -126,7 +147,7 @@ async function drawPicture() {
         drawCards(context, canvas, cards, art);
         drawFooter(context, canvas, logo);
         isDrawn = true;
-        $("#savePicture").prop("disabled", false);
+        $("#savePicture, #copyPicture").prop("disabled", false);
     } catch (e) {
         if (drawing !== lastDrawing) return;
         console.error(e);

@@ -17,12 +17,13 @@ block content
         p= t("topCards.empty")
         div: a.btn.btn-primary(href="/cards")= t("topCards.browse")
     else
-      div#topCards(data-heading=t("topCards.heading", { username: user.name }) data-question=t("topCards.question") data-face=(character ? `/images/faces/${character}.png` : false) data-full-message=t("topCards.full") data-image-error=t("topCards.image_error") data-none-picked=t("topCards.none_picked"))
+      div#topCards(data-heading=t("topCards.heading", { username: user.name }) data-question=t("topCards.question") data-face=(character ? `/images/faces/${character}.png` : false) data-full-message=t("topCards.full") data-image-error=t("topCards.image_error") data-none-picked=t("topCards.none_picked") data-copied=t("topCards.copied") data-copy-error=t("topCards.copy_error"))
         div.row
           div.col-lg-8.mb-4
             canvas#picture(width=1200 height=675 role="img" aria-label=title)
             div.mt-3
               button#savePicture.btn.btn-primary.mr-2.mb-2(type="button")= t("topCards.save")
+              button#copyPicture.btn.btn-outline-primary.mr-2.mb-2(type="button")= t("topCards.copy")
               if !isPrivate
                 button.btn.btn-outline-primary.share-link.mb-2(type="button" data-url=profileURL data-title=title data-copied=t("rankings.link_copied"))= t("topCards.copy_link")
           div.col-lg-4.mb-4
