@@ -1,103 +1,238 @@
 extends layout
 
 block scripts
-  link(href="https://cdn.jsdelivr.net/npm/bootstrap-select@1.13.14/dist/css/bootstrap-select.min.css" rel="stylesheet")
-  script(src="https://cdn.jsdelivr.net/npm/bootstrap-select@1.13.14/dist/js/bootstrap-select.min.js")
-  script(src="/dist/js/lazyload.js")
+  link(rel="stylesheet" href="/dist/css/askKarasu.css")
+  script(src="/dist/js/askKarasu.js")
+
+mixin itemImage(item)
+  img(src=itemImageURL(item) alt="" loading="lazy" onerror="this.onerror = null; this.src = '/images/nodes/item.png'")
+
+mixin itemTile(item)
+  a.tile(href=searchPath({ item }) class=(item === search ? "active" : ""))
+    +itemImage(item)
+    = item
+
+//- Items that come in one kind per sin: pick the item first, then the sin
+mixin sinItems(items)
+  -
+    const kinds = [...new Set(items.map(item => item.replace(/ \([^)]*\)$/, "")))].sort();
+    const isOpen = kind => search.startsWith(kind + " (");
+  div.tiles
+    each kind in kinds
+      button.tile.kind(type="button" data-kind=kind class=(isOpen(kind) ? "active" : "") aria-pressed=(isOpen(kind) ? "true" : "false"))
+        +itemImage(kind + " (Envy)")
+        = kind
+  div#sins(hidden=!kinds.some(isOpen))
+    h3= t("ask.which_sin")
+    each kind in kinds
+      div.pills(data-kind=kind hidden=!isOpen(kind))
+        each sin in SINS
+          - const item = `${kind} (${sin})`;
+          a.pill(href=searchPath({ item }) class=(item === search ? "active" : ""))
+            img(src=`/images/attributes/${sin.toLowerCase()}.png` alt="")
+            = t(sin)
+
+mixin blank(label)
+  button.blank(type="button" data-toggle="collapse" data-target="#picker" aria-controls="picker" aria-expanded=(search ? "false" : "true"))
+    block
+    = label || t("ask.pick")
+    |  ▾
+
+mixin treeNode(node)
+  -
+    const isItem = node.type === "item";
+    const isKnown = node.reward && !/^\?+$/.test(node.reward);
+    const amount = isItem && isKnown ? " x" + (node.count ? node.count.toLocaleString("en") : "???") : "";
+  li
+    if isItem && isKnown
+      +itemImage(node.reward)
+    else
+      img(src=`/images/nodes/${node.type}.png` alt="" loading="lazy")
+    span.reward= (isKnown ? node.reward : t("ask.nodes." + node.type) + " ???") + amount
+    span.requirements
+      each req in node.requirements || []
+        span.requirement(class=(path === "card-unlock-items" && req.name === search ? "match" : "") title=(req.name || "???"))
+          img(src=(req.name ? `/images/items/tree/${encodeURIComponent(req.name)}.png` : "/images/reward_placeholder.png") alt=(req.name || "???") loading="lazy")
+          = req.amount ? "x" + req.amount : "???"
+    span.grimm
+      img(src="/images/grimm.png" alt="Grimm")
+      = node.grimmCost ? node.grimmCost.toLocaleString("en") : "???"
+
+mixin highlight(text)
+  - const keyword = new RegExp("(" + search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "i");
+  //- Splitting on a group puts the matches at the odd indexes
+  each part, index in (text || "").split(keyword)
+    if index % 2
+      mark= part
+    else
+      = part
+
+mixin cardHeader(card, note)
+  a.card-link(href="/card/" + getURL(card.name))
+    img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=60 height=60 loading="lazy")
+    span
+      b= getName(card)
+      small.text-muted= note
 
 block content
-  div.container
-    h1= title
-    div#question.card.card-body.text-center.mb-3
-      form
-        if path === "dt-rewards"
-          include mixins/ask/dtRewards
-        else if path === "card-unlock-items"
-          include mixins/ask/cardUnlockItems
-        else if path === "majolish-cards"
-          include mixins/ask/majolishCards
-        else if path === "skill-charge-time"
-          include mixins/ask/skillChargeSpeed
-        else if path === "skills"
-          include mixins/ask/skills
-        +question(query)
-        div.custom-control.custom-checkbox.custom-control-inline
-          input#showOwned.custom-control-input(type="checkbox" name="owned" checked=(user && query.owned) disabled=(!user))
-          label.custom-control-label(for="showOwned") Only show cards I own.
-        if path !== "skill-charge-time" && path !== "skills"
-          div.custom-control.custom-checkbox.custom-control-inline
-            input#hideUnlocked.custom-control-input(type="checkbox" name="locked" checked=(user && query.locked) disabled=(!user))
-            label.custom-control-label(for="hideUnlocked") Hide unlocked.
+  include dict/itemList
+  include dict/itemList2
+  -
+    const SINS = ["Pride", "Greed", "Envy", "Wrath", "Lust", "Gluttony", "Sloth"];
+    const RESULTS_SHOWN = 20;
+    const NODES_SHOWN = 2;
+    const QUESTIONS = [
+      { page: "dt-rewards", key: "reward", image: "/images/grimm.png" },
+      { page: "card-unlock-items", key: "unlock", image: "/images/items/tree/Watch (Envy).png" },
+      { page: "majolish-cards", key: "majolish", image: "/images/nodes/clothing.png" },
+      { page: "skill-charge-time", key: "speed", image: "/images/nodes/skill_animation.png" },
+      { page: "skills", key: "skill", image: "/images/nodes/voice.png" },
+    ];
+    const question = QUESTIONS.find(({ page }) => page === path).key;
+    const isTreePage = ["reward", "unlock", "majolish"].includes(question);
 
-    if path === "skill-charge-time"
-      p.small.text-center.text-muted *Only SSR and above is displayed.
-      div.d-flex.flex-wrap.justify-content-center
-        each i in cards
-          a(href="/card/" + getURL(i.name)): img.lazy.m-2(src="/images/reward_placeholder.png" data-src="/images/cards/S/" + i.uniqueName + ".jpg" style="width:110px;")
-    else if path === "skills"
-      div.d-flex.flex-wrap.justify-content-around
-        each i in cards
-          div.card.mb-3(style="max-width: 540px;")
-            div.row.no-gutters
-              div.col-4
-                a(href="/card/" + getURL(i.name))
-                  img.img-fluid.lazy(src="/images/card_placeholder.jpg" data-src="/images/cards/L/" + i.uniqueName + ".jpg" alt=i.uniqueName + ".jpg")
-              div.col-8
-                div.card-body
-                  p.card-text: a.stretched-link(href="/card/" + getURL(i.name))= t("lang") === "ja" ? i.ja_name : i.name
-                  each skill in i.skills
-                    p.card-text
-                      small.text-muted= skill.skillType
-                      br
-                      | #{skill.title}
-                    p.card-text= skill.description
-    else
-      div.row.justify-content-around
-        each i in cards
-          div.col-md-6: div.card.w-100.mb-3
-            div.row.no-gutters
-              div.col-4.d-none.d-md-block
-                a(href="/card/" + getURL(i.name))
-                  img.img-fluid.lazy(src="/images/card_placeholder.jpg" data-src="/images/cards/L/" + i.uniqueName + ".jpg" alt=i.uniqueName + ".jpg" style="border-radius:4px 0 0 4px;")
-              div.col-12.text-center.d-md-none
-                img.img-fluid.lazy.mt-4(src="/images/reward_placeholder.jpg" data-src="/images/cards/S/" + i.uniqueName + ".jpg" alt=i.uniqueName + ".jpg" style="width:6rem;height:auto;")
-              div.col-12.col-md-8
-                div.card-body.node-detail
-                  p.card-text: a.stretched-link(href="/card/" + getURL(i.name))= t("lang") === "ja" ? i.ja_name : i.name
-                  each node, index in i.dt
-                    if index > 0
-                      hr
-                    p.card-text Reward: #{node.reward}
-                      if node.type === "item"
-                        |
-                        | x#{node.count?node.count.toLocaleString("en"):"???"}
-                    if node.requirements && node.requirements.length > 0
-                      div.d-flex
-                        each req in node.requirements
-                          figure(style="margin:0 4px 0 0;")
-                            img(src="/images/" + (req.name ? "items/tree/" + req.name : "reward_placeholder") + ".png" style="width:3.5rem;height:auto;")
-                            figcaption.text-center= req.amount ? 'x' + req.amount : "???"
-                    else
-                      p.card-text Requirements ???
-                    div.d-flex.align-items-center
-                      img.mr-1(src="/images/grimm.png" style="width:1.25rem;")
-                      p.card-text= node.grimmCost ? node.grimmCost.toLocaleString("en") : "???"
-
-  script.
-    $(function() {
-      $('#select-picker').selectpicker({
-        liveSearch: true,
-        style: '',
-        styleBase: 'form-control mb-0',
-        title: '--'
-      });
-    });
-  style.
-    @media (max-width: 576px) {
-      .node-detail {
-        text-align: center;
-      }
-      .node-detail>div {
-        justify-content: center;
-      }
+    // Some listed items aren't on any card yet, so the search is empty for them
+    if (!search && ["reward", "unlock"].includes(question)) {
+      search = [...ITEMS, ...itemList].find(item => item === query.item) || "";
     }
+
+    // Values go through pug's escaping, so i18next must not escape them too
+    const text = (key, values) => t("ask." + key, { ...values, interpolation: { escapeValue: false } });
+    const count = (key, n) => text(n === 1 ? key : key + "_plural", { n: n.toLocaleString("en") });
+    const getName = card => t("lang") === "ja" && card.ja_name && card.ja_name !== "???" ? card.ja_name : card.name;
+    const itemImageURL = item => `/images/items/${encodeURIComponent(item)}.png`;
+
+    // This page with another search, keeping the filters
+    const searchPath = values => "/ask/" + path + "?" + new URLSearchParams({
+      ...values,
+      ...(user && query.owned && { owned: "on" }),
+      ...(user && query.locked && isTreePage && { locked: "on" }),
+    });
+
+    // The sentence around the gap for the picker
+    const [before, after] = text("questions." + question, { gap: "|" }).split("|");
+  div.container#ask
+    h1= t("ask.title")
+    div.karasu
+      div.crow: img(src="/images/logo.png" alt="")
+      p.bubble= t("ask.says." + question)
+
+    nav.questions(aria-label=t("ask.title"))
+      each q in QUESTIONS
+        a(href="/ask/" + q.page class=(q.page === path ? "active" : "") aria-current=(q.page === path ? "page" : false))
+          img(src=q.image alt="")
+          = t("ask.tabs." + q.key)
+
+    div.card.card-body
+      form#askForm(action="/ask/" + path)
+        div.sentence
+          = before
+          if question === "speed"
+            span.pills
+              each speed in ["fast", "slow"]
+                a.pill(href=searchPath({ speed }) class=(speed === search ? "active" : ""))= t("ask." + speed)
+          else if question === "majolish"
+            +blank(search && t("ask.types." + search))
+              if search
+                img(src=`/images/nodes/${search}.png` alt="")
+          else if isTreePage
+            +blank(search)
+              if search
+                +itemImage(search)
+          = after
+        if question === "skill"
+          div.keyword
+            input.form-control(type="search" name="s" value=search maxlength="100" placeholder=t("ask.keyword") aria-label=t("ask.keyword"))
+            button.btn.btn-primary(type="submit")= t("ask.ask")
+          div.pills
+            each word in ["Speed", "Charm", "Lucky", "Stun", "Poison", "Sleep", "Refresh", "Paralyze"]
+              a.pill(href=searchPath({ s: word }))= word
+        else if search
+          input(type="hidden" name=(question === "speed" ? "speed" : "item") value=search)
+
+        if isTreePage
+          div#picker.collapse(class=(search ? "" : "show"))
+            if question === "reward"
+              -
+                const isGlowStick = item => item.startsWith("Glow Stick");
+                const everyday = itemList.slice(0, 8);
+                const others = itemList.slice(8).filter(item => !isGlowStick(item));
+              h3= t("ask.groups.everyday")
+              div.tiles
+                each item in everyday
+                  +itemTile(item)
+              h3= t("ask.groups.glow_sticks")
+              div.tiles
+                each item in itemList.filter(isGlowStick)
+                  +itemTile(item)
+              h3= t("ask.groups.others")
+              div.tiles
+                each item in others
+                  +itemTile(item)
+              h3= t("ask.groups.upgrade")
+              +sinItems(ITEMS)
+            else if question === "unlock"
+              h3= t("ask.which_item")
+              +sinItems(ITEMS)
+            else
+              div.tiles
+                each type in ["bgm", "wallpaper", "clothing", "voice", "chat", "home_picture"]
+                  a.tile(href=searchPath({ item: type }) class=(type === search ? "active" : ""))
+                    img(src=`/images/nodes/${type}.png` alt="")
+                    = t("ask.types." + type)
+
+        if user
+          div.filters
+            label
+              input(type="checkbox" name="owned" checked=!!query.owned)
+              = t("ask.owned")
+            if isTreePage
+              label
+                input(type="checkbox" name="locked" checked=!!query.locked)
+                = t("ask.hide_unlocked")
+        else
+          p.filters.small.text-muted
+            a(href="/login")= t("common.login")
+            = t("ask.login_note")
+
+    if search && cards.length === 0
+      div.text-center.py-5
+        h2.h5= question === "skill" ? text("no_skills", { keyword: search }) : t("ask.no_cards")
+        if question === "skill"
+          p.text-muted= t("ask.no_skills_hint")
+    else if search
+      div.summary
+        h2.h5= count("card", cards.length)
+        span.text-muted
+          if isTreePage
+            = count("node", cards.reduce((n, card) => n + card.dt.length, 0))
+          else if question === "speed"
+            = t("ask.speed_note")
+      div#results(class=(question === "speed" ? "faces" : ""))
+        each card, index in cards
+          - const isHidden = index >= RESULTS_SHOWN;
+          if question === "speed"
+            a(href="/card/" + getURL(card.name) title=getName(card) hidden=isHidden)
+              img(src=`/images/cards/S/${card.uniqueName}.jpg` alt=getName(card) width=96 height=96 loading="lazy")
+          else
+            div.card.card-body(hidden=isHidden)
+              if question === "skill"
+                +cardHeader(card)
+                each skill in card.skills
+                  div.skill
+                    small.text-muted= skill.skillType
+                    b: +highlight(skill.title)
+                    span: +highlight(skill.description)
+              else
+                +cardHeader(card, count("match", card.dt.length))
+                ul.nodes
+                  each node in card.dt.slice(0, NODES_SHOWN)
+                    +treeNode(node)
+                if card.dt.length > NODES_SHOWN
+                  ul.nodes(hidden)
+                    each node in card.dt.slice(NODES_SHOWN)
+                      +treeNode(node)
+                  button.btn.btn-link.show-nodes(type="button")= text("show_nodes", { n: card.dt.length - NODES_SHOWN })
+      if cards.length > RESULTS_SHOWN
+        div.text-center.my-4
+          button#showMore.btn.btn-outline-primary(type="button" data-step=RESULTS_SHOWN)= t("ask.show_more")

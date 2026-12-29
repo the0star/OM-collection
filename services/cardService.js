@@ -372,6 +372,7 @@ exports.getCardsWithChargeSpeed = async function (speed, user, owned) {
             $project: {
                 name: 1,
                 uniqueName: 1,
+                ja_name: 1,
             },
         }
     );
@@ -380,6 +381,7 @@ exports.getCardsWithChargeSpeed = async function (speed, user, owned) {
 };
 
 exports.findSkills = async function (keyword, user, owned) {
+    const pattern = new RegExp(escapeRegExp(keyword), "i");
     let pipeline = [
         {
             $sort: {
@@ -402,10 +404,10 @@ exports.findSkills = async function (keyword, user, owned) {
         },
         {
             $match: {
-                "skills.description": {
-                    $regex: escapeRegExp(keyword),
-                    $options: "i",
-                },
+                $or: [
+                    { "skills.title": pattern },
+                    { "skills.description": pattern },
+                ],
             },
         },
     ];

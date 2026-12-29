@@ -2,6 +2,7 @@ const express = require("express");
 const askKarasuController = require("../controllers/askKarasuController");
 const router = express.Router();
 
+router.get("/", (_req, res) => res.redirect("/ask/dt-rewards"));
 router.get("/dt-rewards", askKarasuController.getDTRewardsPage);
 router.get("/card-unlock-items", askKarasuController.getUnlockItemsPage);
 router.get("/majolish-cards", askKarasuController.getMajolishCardsPage);

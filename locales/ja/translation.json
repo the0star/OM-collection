@@ -118,6 +118,80 @@
         "private": "非公開",
         "friend_id_instruction": "Phone > 検索 > あなたのID"
     },
+    "ask": {
+        "title": "Karasuに聞く",
+        "says": {
+            "reward": "報酬を選ぶと、もらえるカードを教えるよ！",
+            "unlock": "アイテムを選ぶと、必要なカードを探すよ。",
+            "majolish": "衣装や音楽、チャットを探してる？",
+            "speed": "急いでる？チャージの速いスキルを探そう。",
+            "skill": "言葉を入れると、全スキルから探すよ。"
+        },
+        "tabs": {
+            "reward": "報酬",
+            "unlock": "ツリー解放に必要なアイテム",
+            "majolish": "マジョリッシュ",
+            "speed": "チャージ速度",
+            "skill": "カードスキル"
+        },
+        "questions": {
+            "reward": "デビルズツリーで{{gap}}がもらえるカードは？",
+            "unlock": "デビルズツリーの解放に{{gap}}が必要なカードは？",
+            "majolish": "{{gap}}がもらえるカードは？",
+            "speed": "チャージが{{gap}}スキルを持つカードは？",
+            "skill": "この言葉を含むスキルは…"
+        },
+        "pick": "選ぶ",
+        "which_item": "どのアイテム？",
+        "which_sin": "どの属性？",
+        "fast": "速い",
+        "slow": "遅い",
+        "keyword": "言葉を入力（英語）",
+        "ask": "聞く",
+        "owned": "持っているカードだけ",
+        "hide_unlocked": "解放済みを隠す",
+        "login_note": "すると、持っているカードだけを表示できます。",
+        "card": "{{n}}枚",
+        "node": "ツリー内{{n}}か所",
+        "match": "{{n}}か所が一致",
+        "show_nodes": "あと{{n}}件を表示",
+        "show_more": "もっと見る",
+        "speed_note": "SSR以上のみ",
+        "no_cards": "条件に合うカードは見つかりませんでした。",
+        "no_skills": "「{{keyword}}」は見つかりませんでした。",
+        "no_skills_hint": "上の言葉を試すか、つづりを確認してください。",
+        "groups": {
+            "everyday": "基本アイテム",
+            "glow_sticks": "ペンライト",
+            "others": "プレゼントなど",
+            "upgrade": "強化アイテム"
+        },
+        "types": {
+            "bgm": "音楽",
+            "wallpaper": "壁紙",
+            "clothing": "衣装",
+            "voice": "ボイス",
+            "chat": "チャット",
+            "home_picture": "ホーム画像"
+        },
+        "nodes": {
+            "level_up": "ランクアップ",
+            "icon": "アイコン",
+            "item": "アイテム",
+            "bgm": "音楽",
+            "voice": "ボイス",
+            "chat": "チャット",
+            "home_picture": "ホーム画像",
+            "clothing": "衣装",
+            "wallpaper": "壁紙",
+            "flower": "デビルズフラワー",
+            "skill_animation": "スキルアニメーション",
+            "moving_picture": "動く画像"
+        },
+        "match_plural": "{{n}}か所が一致",
+        "card_plural": "{{n}}枚",
+        "node_plural": "ツリー内{{n}}か所"
+    },
     "rankings": {
         "top_all": "人気カード",
         "top_character": "{{character}}の人気カード",

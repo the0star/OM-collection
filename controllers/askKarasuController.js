@@ -49,6 +49,7 @@ exports.getDTRewardsPage = async function (req, res, next) {
         description: description,
         cards: cards,
         path: "dt-rewards",
+        search: item,
         query: req.query,
         user: req.user,
     });
@@ -78,6 +79,7 @@ exports.getUnlockItemsPage = async function (req, res, next) {
         description: description,
         cards: cards,
         path: "card-unlock-items",
+        search: item,
         query: req.query,
         user: req.user,
     });
@@ -106,6 +108,7 @@ exports.getMajolishCardsPage = async function (req, res, next) {
         description: description,
         cards: cards,
         path: "majolish-cards",
+        search: item,
         query: req.query,
         user: req.user,
     });
@@ -133,6 +136,7 @@ exports.getSkillChargeSpeedPage = async function (req, res, next) {
         description: description,
         cards: cards,
         path: "skill-charge-time",
+        search: speed,
         query: req.query,
         user: req.user,
     });
@@ -156,7 +160,8 @@ exports.getSkillsPage = async function (req, res, next) {
         description: "",
         cards: cards,
         path: "skills",
-        query: { ...req.query, s: keyword },
+        search: keyword,
+        query: req.query,
         user: req.user,
     });
 };
