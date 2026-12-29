@@ -1,63 +1,195 @@
-h5>span::after {
-  content: "\a0";
-  display: block;
-  margin: -16px 4px;
-  line-height: 1px;
-  width: 205px;
-  border-bottom: 16px solid rgba(219,158,251,.25);
+/* Filters */
+
+.characters {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
 }
+
+.character-link {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: rgba(141, 111, 226, 0.15);
+    color: inherit;
+    font-size: 0.85rem;
+}
+
+.character-link:hover,
+.character-link:focus {
+    color: inherit;
+    text-decoration: none;
+    border-color: rgb(141, 111, 226);
+}
+
+.character-link.active {
+    border-color: rgb(244, 181, 74);
+    background: rgba(244, 181, 74, 0.2);
+}
+
+.character-link img {
+    border-radius: 50%;
+    object-fit: contain;
+}
+
+#rankingFilters {
+    gap: 0.5rem;
+}
+
+#rankingFilters select {
+    width: auto;
+}
+
+/* The viewer's favourites */
+
+#myRanking {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 1.5rem;
+}
+
+.my-card {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    max-width: 220px;
+}
+
+.my-card img,
+#ranking img {
+    flex: none;
+    border-radius: 8px;
+}
+
+.my-card b {
+    display: block;
+    font-size: 1.15rem;
+    line-height: 1.1;
+}
+
+/* Podium */
 
 #podium {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  margin-top: 5rem; /* for card images */
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 0.6rem;
+    margin: 4rem 0 2.5rem; /* room for the card images and medals */
 }
 
-#podium>#top1{
-  height: 240px;
-  border-color: rgb(244, 181, 74);
+#podium > div {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 0 1 180px;
+    min-width: 0;
+    padding: 0 0.4rem 1.9rem;
+    border: 4px solid;
+    border-radius: 16px;
+    text-align: center;
 }
 
-#podium>#top2{
-  height: 220px;
-  border-color: rgb(202, 172, 249);
+#podium > #top1 {
+    min-height: 210px;
+    border-color: rgb(244, 181, 74);
 }
 
-#podium>#top3{
-  height: 210px;
-  border-color: rgb(238, 120, 148);
+#podium > #top2 {
+    min-height: 190px;
+    border-color: rgb(202, 172, 249);
 }
 
-#podium>div {
-  position: relative;
-  text-align: center;
-  border-radius: 16px;
-  border: 4px solid;
-  margin: 0 .25rem;
-  width: 164px;
+#podium > #top3 {
+    min-height: 175px;
+    border-color: rgb(238, 120, 148);
 }
 
-#podium img:first-of-type {
-  margin-top: -52px;
-  width: 104px;
-  height: 104px;
+#podium .art {
+    display: block;
+    width: min(104px, 82%);
+    margin: -48px auto 0.5rem;
+    border-radius: 10px;
 }
 
-#ranking tr td {
-  vertical-align: middle;
+#podium .name {
+    overflow-wrap: anywhere;
+    line-height: 1.25;
 }
 
-#podium>div>div:first-of-type {
-  height: calc(100% - 52px - 16px - 48px); /* 100% - value to align top border - values to align bottom border */
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 0 2px;
+#podium .medal {
+    position: absolute;
+    bottom: -22px;
+    left: calc(50% - 23px);
+    width: 46px;
 }
 
-#podium>div>div:last-child {
-  position: absolute;
-  bottom: 16px;
-  left: calc(50% - 24px); /* align center (50%) - half the image width */
+/* Places 4 and below */
+
+#ranking {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#ranking li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+#ranking .rank {
+    width: 1.6rem;
+    text-align: center;
+}
+
+#ranking a {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.votes {
+    display: inline-flex;
+    align-items: center;
+}
+
+.favourite-button {
+    padding: 0.6rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    line-height: 1;
+}
+
+.favourite-button svg {
+    fill: transparent;
+    stroke: currentColor;
+    overflow: visible;
+}
+
+.favourite-button[aria-pressed="true"] svg {
+    fill: #ffc300;
+    stroke: #ffc300;
+}
+
+@media (max-width: 575px) {
+    #podium {
+        gap: 0.35rem;
+    }
+
+    #podium .name {
+        font-size: 0.85rem;
+    }
 }

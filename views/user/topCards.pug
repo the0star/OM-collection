@@ -1,0 +1,45 @@
+extends ../layout
+
+block scripts
+  link(rel="stylesheet" href="/dist/css/topCards.css")
+  script(src="/dist/js/shareLink.js")
+  script(src="/dist/js/topCards.js")
+
+block content
+  -
+    function getName(card) {
+      return t("lang") === "ja" && card.ja_name !== "???" ? card.ja_name : card.name;
+    }
+  div.container
+    h1= title
+    if favourites.length === 0
+      div.card.card-body.text-center
+        p= t("topCards.empty")
+        div: a.btn.btn-primary(href="/cards")= t("topCards.browse")
+    else
+      div#topCards(data-heading=t("topCards.heading", { username: user.name }) data-question=t("topCards.question") data-face=(character ? `/images/faces/${character}.png` : false) data-full-message=t("topCards.full") data-image-error=t("topCards.image_error") data-none-picked=t("topCards.none_picked"))
+        div.row
+          div.col-lg-8.mb-4
+            canvas#picture(width=1200 height=675 role="img" aria-label=title)
+            div.mt-3
+              button#savePicture.btn.btn-primary.mr-2.mb-2(type="button")= t("topCards.save")
+              if !isPrivate
+                button.btn.btn-outline-primary.share-link.mb-2(type="button" data-url=profileURL data-title=title data-copied=t("rankings.link_copied"))= t("topCards.copy_link")
+          div.col-lg-4.mb-4
+            div.card.card-body
+              h2.h5= t("topCards.order")
+              ol#picked
+        div.card.card-body
+          h2.h5= t("topCards.choose")
+          div#favourites
+            each card in favourites
+              button.pick(type="button" data-card=card.uniqueName data-name=getName(card) aria-pressed="false" aria-label=getName(card) title=getName(card))
+                img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=72 height=72 loading="lazy")
+
+        template#pickedCard
+          li
+            img(alt="" width=48 height=48)
+            span.name
+            button.move-up(type="button" aria-label=t("topCards.move_up")) ↑
+            button.move-down(type="button" aria-label=t("topCards.move_down")) ↓
+            button.remove(type="button" aria-label=t("topCards.remove")) ×

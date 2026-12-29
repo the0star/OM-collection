@@ -2,51 +2,91 @@ extends layout
 
 block scripts
   link(rel="stylesheet" href="/dist/css/ranking.css")
+  script(src="/dist/js/shareLink.js")
+  script(src="/dist/js/rankings.js")
+
+mixin favouriteButton(card)
+  button.favourite-button(type="button" data-card=card.uniqueName aria-pressed=(favourites.has(card.uniqueName) ? "true" : "false") aria-label=t("rankings.favourite", { card: getName(card), interpolation: { escapeValue: false } }))
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.283.95l-3.523 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z"/></svg>
+
+mixin votes(card)
+  span.votes
+    span.vote-count(data-card=card.uniqueName)= card.total
+    +favouriteButton(card)
+
+mixin filterSelect(name, anyLabel, labels = {})
+  select.custom-select(name=name aria-label=t("cards." + name))
+    option(value="")= anyLabel
+    each value in options[name]
+      option(value=value selected=(filters[name] === value))= labels[value] || value
 
 block content
-  div(class="container")
+  -
+    function getName(card) {
+      return t("lang") === "ja" && card.jaName !== "???" ? card.jaName : card.name;
+    }
+    const cardPath = card => "/card/" + getURL(card.name);
+  div.container#rankings(data-login-message=(user ? false : t("rankings.login_to_vote")) data-error-message=t("rankings.error"))
     h1= t("common.rankings")
-    -
-      function getName(dict) {
-        var lang = t("lang");
-        if (lang === "en") {
-          return dict.name;
-        } else if (lang === "ja") {
-          return dict.ja_name;
-        } else if (lang === "zh") {
-          // return dict.zh_name;
-          return dict.name;
-        }
-      }
-    div.card.card-body
-      h5.d-flex.justify-content-center.mb-3
-        span Most Favourited Cards
-      div#podium.d-none.d-lg-flex
-        each i in [1, 0, 2]
-          div(id=`top${i+1}`)
-            a(href="/card/" + getURL(ranking[i].name))
-              img(src="/images/cards/S/"+ranking[i]._id+".jpg")
-            div
-              p.mb-0
-                a(href="/card/" + getURL(ranking[i].name))= getName(ranking[i])
-                br
-                | #{ranking[i].total}
-                |
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="#ffc300" class="bi bi-star-fill mb-1" viewBox="0 0 16 16"><path d="M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.283.95l-3.523 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z"/></svg>
-            div
-              img(src=`/images/top${i+1}.png` style="margin:auto;width:48px;height:48px;")
-      table#ranking.table.table-responsive-sm.col-lg-10.mx-auto.mt-4.p-0
-        tbody
-          each i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-            tr(class=(i<3?"d-lg-none":''))
-              td.text-center= i+1
-              td(style="width:80px;")
-                a(href="card/" + getURL(ranking[i].name))
-                  img(style="width:64px;height:64px;" src="/images/cards/S/"+ranking[i]._id+".jpg")
-              td
-                a(href="card/" + getURL(ranking[i].name))= getName(ranking[i])
-              td.text-center #{ranking[i].total}&nbsp;
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="#ffc300" class="bi bi-star-fill mb-1" viewBox="0 0 16 16"><path d="M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.283.95l-3.523 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z"/></svg>
-    div.row.mt-3
-      div.col-12
-        iframe.card.w-100(style="height:100vh;" src="https://charts.mongodb.com/charts-karasu-os-eazke/embed/dashboards?id=61ecae32-a0e5-457e-81fc-03d22fec72fa&theme=" + (cookies.darktheme == "false" ? "light" : "dark") + "&autoRefresh=false&maxDataAge=-1&showTitleAndDesc=false&scalingWidth=fixed&scalingHeight=fixed")
+
+    div.card.card-body.mb-4
+      nav.characters(aria-label=t("cards.character"))
+        a.character-link(href=rankingsPath({ character: "" }) class=(filters.character ? "" : "active") aria-current=(filters.character ? false : "true"))= t("rankings.all_characters")
+        each c in options.character
+          a.character-link(href=rankingsPath({ character: c }) class=(filters.character === c ? "active" : "") aria-current=(filters.character === c ? "true" : false) title=t(c))
+            img(src=`/images/faces/${c}.png` alt=t(c) width=42 height=42)
+      div.d-md-flex.align-items-center
+        form#rankingFilters.d-flex(action="/rankings")
+          if filters.character
+            input(type="hidden" name="character" value=filters.character)
+          +filterSelect("type", t("rankings.any_type"), { Demon: t("cards.demon_cards"), Memory: t("cards.memory_cards") })
+          +filterSelect("rarity", t("rankings.any_rarity"))
+          noscript: button.btn.btn-primary(type="submit")= t("cards.filters")
+        button.btn.btn-outline-primary.share-link.ml-md-auto.mt-2.mt-md-0(type="button" data-url=pageURL data-title=title data-copied=t("rankings.link_copied"))= t("rankings.share")
+
+    if user
+      div.card.card-body.mb-4
+        h2.h5= t("rankings.yours")
+        div.d-md-flex.align-items-center
+          if myRanking.length > 0
+            div#myRanking
+              each card in myRanking
+                a.my-card(href=cardPath(card))
+                  img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=52 height=52)
+                  span
+                    b= "#" + card.rank
+                    small= getName(card)
+          else
+            p.mb-0= t("rankings.yours_empty")
+          a.btn.btn-primary.ml-md-auto.mt-3.mt-md-0.flex-shrink-0(href="/user/top-cards")= t("rankings.make_picture")
+
+    div.card.card-body.mb-4
+      h2.h5= title
+      if ranking.length === 0
+        p.text-center.my-5= t("rankings.empty")
+      else
+        div#podium
+          each i in [1, 0, 2]
+            - const card = ranking[i];
+            if card
+              div(id=`top${i + 1}`)
+                a(href=cardPath(card))
+                  img.art(src=`/images/cards/S/${card.uniqueName}.jpg` alt="")
+                  span.name= getName(card)
+                +votes(card)
+                img.medal(src=`/images/top${i + 1}.png` alt=`#${i + 1}`)
+        if ranking.length > 3
+          ol#ranking(start="4")
+            each card in ranking.slice(3)
+              li
+                span.rank= card.rank
+                a(href=cardPath(card))
+                  img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=48 height=48 loading="lazy")
+                  span= getName(card)
+                +votes(card)
+
+    if !user
+      div.card.card-body.text-center
+        h2.h5= t("rankings.join_title")
+        p= t("rankings.join_text")
+        div: a.btn.btn-primary(href="/signup")= t("common.signup")
