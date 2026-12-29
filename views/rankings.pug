@@ -46,19 +46,19 @@ block content
 
     if user
       div.card.card-body.mb-4
-        h2.h5= t("rankings.yours")
-        div.d-md-flex.align-items-center
-          if myRanking.length > 0
-            div#myRanking
-              each card in myRanking
-                a.my-card(href=cardPath(card))
-                  img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=52 height=52)
-                  span
-                    b= "#" + card.rank
-                    small= getName(card)
-          else
-            p.mb-0= t("rankings.yours_empty")
-          a.btn.btn-primary.ml-md-auto.mt-3.mt-md-0.flex-shrink-0(href="/user/top-cards")= t("rankings.make_picture")
+        h2.h5.mb-3= t("rankings.yours")
+        if myRanking.length > 0
+          div#myRanking
+            each card in myRanking
+              a.my-card(href=cardPath(card))
+                img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=52 height=52)
+                span
+                  b= "#" + card.rank
+                  small= getName(card)
+        else
+          p.mb-0= t("rankings.yours_empty")
+        div.mt-3
+          a.btn.btn-primary(href="/user/top-cards")= t("rankings.make_picture")
 
     div.card.card-body.mb-4
       h2.h5= title
@@ -69,16 +69,16 @@ block content
           each i in [1, 0, 2]
             - const card = ranking[i];
             if card
-              div(id=`top${i + 1}`)
+              div(class=`rank-${card.rank}`)
                 a(href=cardPath(card))
                   img.art(src=`/images/cards/S/${card.uniqueName}.jpg` alt="")
                   span.name= getName(card)
                 +votes(card)
-                img.medal(src=`/images/top${i + 1}.png` alt=`#${i + 1}`)
+                img.medal(src=`/images/top${card.rank}.png` alt=`#${card.rank}`)
         if ranking.length > 3
-          ol#ranking(start="4")
+          ol#ranking
             each card in ranking.slice(3)
-              li
+              li(value=card.rank)
                 span.rank= card.rank
                 a(href=cardPath(card))
                   img(src=`/images/cards/S/${card.uniqueName}.jpg` alt="" width=48 height=48 loading="lazy")
