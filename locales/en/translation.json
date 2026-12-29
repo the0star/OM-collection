@@ -143,11 +143,11 @@
             "skill": "Tell me a word and I'll search every skill."
         },
         "tabs": {
-            "reward": "A reward",
-            "unlock": "Items to unlock devil's tree",
+            "reward": "Rewards",
+            "unlock": "Use this item",
             "majolish": "Majolish",
             "speed": "Charging speed",
-            "skill": "A card skill"
+            "skill": "Card skills"
         },
         "questions": {
             "reward": "Which cards give {{gap}} in their devil's tree?",

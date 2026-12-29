@@ -95,10 +95,6 @@
     border-color: var(--highlight);
 }
 
-.questions a.active {
-    background: rgba(244, 181, 74, 0.14);
-}
-
 /* The search */
 
 .sentence {
