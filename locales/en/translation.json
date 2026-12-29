@@ -164,11 +164,11 @@
         "keyword": "Type a word",
         "ask": "Ask",
         "owned": "Only cards I own",
-        "hide_unlocked": "Hide spots I've unlocked",
+        "hide_unlocked": "Hide nodes I've unlocked",
         "login_note": " to see only the cards you own.",
         "card": "{{n}} card",
-        "node": "{{n}} spot in devil's trees",
-        "match": "{{n}} matching spot",
+        "node": "{{n}} node in devil's trees",
+        "match": "{{n}} matching node",
         "show_nodes": "Show {{n}} more",
         "show_more": "Show more",
         "speed_note": "SSR and above only",
@@ -203,9 +203,9 @@
             "skill_animation": "Skill animation",
             "moving_picture": "Moving picture"
         },
-        "match_plural": "{{n}} matching spots",
+        "match_plural": "{{n}} matching nodes",
         "card_plural": "{{n}} cards",
-        "node_plural": "{{n}} spots in devil's trees"
+        "node_plural": "{{n}} nodes in devil's trees"
     },
     "rankings": {
         "top_all": "Top cards",
