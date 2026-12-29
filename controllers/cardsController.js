@@ -7,6 +7,7 @@ const cardService = require("../services/cardService");
 const eventService = require("../services/eventService");
 const userService = require("../services/userService");
 const suggestionService = require("../services/suggestionService");
+const { cardArtURL } = require("../config/site");
 
 exports.index = function (req, res, next) {
     return res.render("index", {
@@ -259,7 +260,8 @@ exports.getProfilePage = async function (req, res, next) {
 
         res.render("profile", {
             title: title,
-            description: `See ${user.info.name}'s profile on Karasu-OS.com`,
+            description: getProfileDescription(user),
+            previewCard: profileInfo.display || "The_Mammon_Way",
             user: req.user,
             profileInfo: profileInfo,
             cards: cards,
@@ -268,6 +270,17 @@ exports.getProfilePage = async function (req, res, next) {
         return next(e);
     }
 };
+
+// Shown in link previews, which anyone can see: no numbers for private profiles
+function getProfileDescription(user) {
+    const { name } = user.info;
+    const owned = user.cards.owned.length;
+    const faved = user.cards.faved.length;
+    if (!userService.canViewCollection(user) || owned + faved === 0) {
+        return `See ${name}'s profile on Karasu-OS.com`;
+    }
+    return `${name} has collected ${owned} Obey Me! cards and favourited ${faved}. See them on Karasu-OS.com`;
+}
 
 // Collection functions
 exports.getCards = async function (req, res) {
@@ -425,6 +438,23 @@ exports.getTreeData = async function (req, res) {
         Sentry.captureException(e);
         return res.status(500).json({ error: "Server error" });
     }
+};
+
+/**
+ * Card art from our own domain. The CDN doesn't allow other origins to read
+ * its images, which the "My top cards" picture needs for its canvas.
+ */
+exports.getCardArt = async function (req, res, next) {
+    const card = await cardService.getCard({ uniqueName: req.params.card });
+    if (!card) return next(createError(404, { title: "Card not found" }));
+
+    const art = await fetch(cardArtURL(card.uniqueName), {
+        signal: AbortSignal.timeout(10000),
+    });
+    if (!art.ok) return next(createError(404, { title: "Image not found" }));
+
+    res.set("Cache-Control", "private, max-age=86400");
+    return res.type("jpeg").send(Buffer.from(await art.arrayBuffer()));
 };
 
 // Admin card management

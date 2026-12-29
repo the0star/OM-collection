@@ -7,6 +7,7 @@ dayjs.extend(relativeTime);
 
 const userService = require("../services/userService");
 const cardService = require("../services/cardService");
+const rankingService = require("../services/rankingService");
 const suggestionService = require("../services/suggestionService");
 const revisionService = require("../services/revisionService");
 const { hasUnsafeText } = require("../services/inputSafety");
@@ -197,12 +198,67 @@ exports.getUserListPage = async function (req, res) {
     });
 };
 
-exports.getRankingsPage = async function (req, res, next) {
-    let rankingData = await userService.getRankingData();
+const RANKING_SIZE = 10;
+
+exports.getRankingsPage = async function (req, res) {
+    const filters = {};
+    for (const [key, options] of Object.entries(RANKING_FILTERS)) {
+        filters[key] = options.includes(req.query[key]) ? req.query[key] : "";
+    }
+
+    // Link to this page with some filters changed.
+    const rankingsPath = (changes = {}) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries({ ...filters, ...changes })) {
+            if (value) params.set(key, value);
+        }
+        const query = params.toString();
+        return "/rankings" + (query && "?" + query);
+    };
+
+    const [ranking, viewer] = await Promise.all([
+        rankingService.getRanking(filters),
+        req.user && userService.getUser(req.user.name),
+    ]);
+    const favourites = new Set(viewer?.cards.faved);
+
+    const heading = filters.character
+        ? req.i18n.t("rankings.top_character", {
+              character: req.i18n.t(filters.character),
+          })
+        : req.i18n.t("rankings.top_all");
+
     return res.render("rankings", {
-        title: req.i18n.t("common.rankings"),
-        description: "Ranking of most liked obey me cards.",
-        ranking: rankingData,
+        title: heading,
+        description: req.i18n.t("rankings.description"),
+        previewCard: ranking[0]?.uniqueName,
+        pageURL: res.locals.siteURL(rankingsPath()),
+        ranking: ranking.slice(0, RANKING_SIZE),
+        myRanking: ranking
+            .filter((card) => favourites.has(card.uniqueName))
+            .slice(0, 5),
+        favourites,
+        filters,
+        options: RANKING_FILTERS,
+        rankingsPath,
+        user: req.user,
+    });
+};
+
+exports.getTopCardsPage = async function (req, res) {
+    const { cards, profile } = await userService.getUser(req.user.name);
+    const favourites = await cardService.getCards(
+        { uniqueName: { $in: cards.faved } },
+        { name: 1, ja_name: 1, uniqueName: 1 }
+    );
+    return res.render("user/topCards", {
+        title: req.i18n.t("topCards.title"),
+        favourites,
+        character: profile?.characters?.[0],
+        isPrivate: profile?.isPrivate,
+        profileURL: res.locals.siteURL(
+            `/${encodeURIComponent(req.user.name)}/profile`
+        ),
         user: req.user,
     });
 };
@@ -250,6 +306,13 @@ const CHARACTERS = [
     "Mephistopheles",
     "Raphael",
 ];
+
+// Allowed values of each filter on the rankings page.
+const RANKING_FILTERS = {
+    character: [...CHARACTERS, "LittleD"],
+    type: ["Demon", "Memory"],
+    rarity: ["UR+", "UR", "SSR", "SR", "R", "N"],
+};
 
 const isShortText = (value, maxLength) =>
     typeof value === "string" &&

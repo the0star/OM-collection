@@ -1,7 +1,4 @@
 $(document).ready(function () {
-    $("head").append(
-        `<meta property="og:url" content="${window.location.href}">`
-    );
     $("select#language").on("change", function () {
         window.location.href =
             "https://" +
