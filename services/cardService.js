@@ -261,6 +261,21 @@ const getOwnedFilter = function (user) {
     ];
 };
 
+/**
+ * Undo an $unwind: one result per card, in the same order, with the values of
+ * the unwound `field` in an array.
+ */
+function groupByCard(results, field) {
+    const cards = new Map();
+    for (const result of results) {
+        if (!cards.has(result.uniqueName)) {
+            cards.set(result.uniqueName, { ...result, [field]: [] });
+        }
+        cards.get(result.uniqueName)[field].push(result[field]);
+    }
+    return [...cards.values()];
+}
+
 const findTreeNodes = async function (
     matchField,
     matchValue,
@@ -294,7 +309,7 @@ const findTreeNodes = async function (
         doc = doc.filter((x) => !nodes.includes(x.dt._id));
     }
 
-    return doc;
+    return groupByCard(doc, "dt");
 };
 
 /** Whether any devil's tree has a node with this value, e.g. "dt.reward". */
@@ -400,7 +415,7 @@ exports.findSkills = async function (keyword, user, owned) {
         pipeline = pipeline.concat(ownedFilter);
     }
 
-    return await Cards.aggregate(pipeline);
+    return groupByCard(await Cards.aggregate(pipeline), "skills");
 };
 
 /**

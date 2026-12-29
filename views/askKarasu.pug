@@ -45,11 +45,12 @@ block content
               div.col-8
                 div.card-body
                   p.card-text: a.stretched-link(href="/card/" + getURL(i.name))= t("lang") === "ja" ? i.ja_name : i.name
-                  p.card-text
-                    small.text-muted= i.skills.skillType
-                    br
-                    | #{i.skills.title}
-                  p.card-text= i.skills.description
+                  each skill in i.skills
+                    p.card-text
+                      small.text-muted= skill.skillType
+                      br
+                      | #{skill.title}
+                    p.card-text= skill.description
     else
       div.row.justify-content-around
         each i in cards
@@ -63,21 +64,24 @@ block content
               div.col-12.col-md-8
                 div.card-body.node-detail
                   p.card-text: a.stretched-link(href="/card/" + getURL(i.name))= t("lang") === "ja" ? i.ja_name : i.name
-                  p.card-text Reward: #{i.dt.reward}
-                    if i.dt.type === "item"
-                      |
-                      | x#{i.dt.count?i.dt.count.toLocaleString("en"):"???"}
-                  if i.dt.requirements && i.dt.requirements.length > 0
-                    div.d-flex
-                      each req in i.dt.requirements
-                        figure(style="margin:0 4px 0 0;")
-                          img(src="/images/" + (req.name ? "items/tree/" + req.name : "reward_placeholder") + ".png" style="width:3.5rem;height:auto;")
-                          figcaption.text-center= req.amount ? 'x' + req.amount : "???"
-                  else
-                    p.card-text Requirements ???
-                  div.d-flex.align-items-center
-                    img.mr-1(src="/images/grimm.png" style="width:1.25rem;")
-                    p.card-text= i.dt.grimmCost ? i.dt.grimmCost.toLocaleString("en") : "???"
+                  each node, index in i.dt
+                    if index > 0
+                      hr
+                    p.card-text Reward: #{node.reward}
+                      if node.type === "item"
+                        |
+                        | x#{node.count?node.count.toLocaleString("en"):"???"}
+                    if node.requirements && node.requirements.length > 0
+                      div.d-flex
+                        each req in node.requirements
+                          figure(style="margin:0 4px 0 0;")
+                            img(src="/images/" + (req.name ? "items/tree/" + req.name : "reward_placeholder") + ".png" style="width:3.5rem;height:auto;")
+                            figcaption.text-center= req.amount ? 'x' + req.amount : "???"
+                    else
+                      p.card-text Requirements ???
+                    div.d-flex.align-items-center
+                      img.mr-1(src="/images/grimm.png" style="width:1.25rem;")
+                      p.card-text= node.grimmCost ? node.grimmCost.toLocaleString("en") : "???"
 
   script.
     $(function() {
