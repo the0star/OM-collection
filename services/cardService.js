@@ -13,6 +13,11 @@ const {
 
 const skillCharge = require("../staticData/skills.json");
 
+exports.findSwappedNodes = require("../public/javascripts/findSwappedNodes");
+
+// Checked by reconcileTree too, so a bad type is refused before the review.
+const NODE_TYPES = Cards.schema.path("dt").schema.path("type").enumValues;
+
 exports.getCards = async function (query = {}, returnVal = {}) {
     return await Cards.find(query, returnVal).sort({ number: -1 });
 };
@@ -450,6 +455,9 @@ exports.reconcileTree = function (currentTree, data) {
         if (!node.reward || !node.type) {
             return fail("Every tree node needs a name and a type.");
         }
+        if (!NODE_TYPES.includes(node.type)) {
+            return fail(`"${node.reward}" has an unknown type.`);
+        }
         if (!node._id) continue;
         const id = String(node._id);
         if (!current.has(id)) {
@@ -496,6 +504,55 @@ exports.reconcileTree = function (currentTree, data) {
     };
 };
 
+/**
+ * The first node whose known reward an edit changes, if any. Users' unlocked
+ * nodes are saved by id, so a known reward must stay with its id.
+ */
+exports.findChangedReward = function (currentTree, newTree) {
+    const edited = new Map(newTree.map((node) => [String(node._id), node]));
+    return currentTree.find((node) => {
+        const to = edited.get(String(node._id));
+        if (!to || node.reward.startsWith("?")) return false;
+        return (
+            node.reward !== to.reward ||
+            node.type !== to.type ||
+            (node.count && node.count !== Number(to.count))
+        );
+    });
+};
+
+// Everything an edit can change, besides the tree. Other keys are ignored:
+// something like `$unset` would be run by MongoDB.
+const EDITABLE_FIELDS = [
+    "name",
+    "uniqueName",
+    "ja_name",
+    "source",
+    "type",
+    "rarity",
+    "attribute",
+    "characters",
+    "strength",
+    "skills",
+    "animation",
+    "number",
+];
+
+// What identifies a card. Everyone else only fills in or corrects its details.
+const ADMIN_ONLY_FIELDS = ["name", "uniqueName", "number", "type", "rarity"];
+
+/**
+ * A non-admin's edit without the parts only admins may change. The edit page
+ * already hides those, but a request can be sent without it. Dropping
+ * `removedNodes` makes reconcileTree refuse an edit that leaves out a node.
+ */
+exports.withoutAdminChanges = function (current, cardData) {
+    const allowed = { ...cardData };
+    ADMIN_ONLY_FIELDS.forEach((field) => (allowed[field] = current[field]));
+    delete allowed.removedNodes;
+    return allowed;
+};
+
 exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
     try {
         const newUniqueName = cardData.uniqueName;
@@ -515,10 +572,14 @@ exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
         const tree = exports.reconcileTree(current.dt, cardData);
         if (tree.err) return tree;
 
+        const changes = { dt: tree.dt };
+        EDITABLE_FIELDS.forEach((field) => {
+            if (cardData[field] !== undefined) changes[field] = cardData[field];
+        });
         const card = await Cards.findOneAndUpdate(
             { uniqueName: originalUniqueName },
-            { ...cardData, dt: tree.dt },
-            { returnDocument: "after" }
+            changes,
+            { returnDocument: "after", runValidators: true }
         );
         if (!card) {
             return { err: true, message: "Card not found." };

@@ -14,6 +14,13 @@ function usernameRegExp(username) {
     return new RegExp("^" + escapeRegExp(username) + "$", "i");
 }
 
+/** Trusted contributors save edits directly, without a review. */
+exports.isTrusted = function (user) {
+    return (user.supportStatus || []).some(
+        (badge) => badge.name === "trustedContributor"
+    );
+};
+
 exports.getUser = async function (username) {
     const usernameRegexp = usernameRegExp(username);
     if (!usernameRegexp) return null;

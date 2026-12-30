@@ -109,10 +109,19 @@ exports.getSuggestionPage = [
                 req.params.id
             );
             const originalFile = await loadOriginalResource(suggestion);
+            const isPendingCard =
+                suggestion.resource === "card" &&
+                suggestion.status === "pending";
             return res.render("suggestionDetail", {
                 title: req.params.id,
                 originalFile: originalFile,
                 suggestion: suggestion,
+                swappedNodes: isPendingCard
+                    ? cardService.findSwappedNodes(
+                          originalFile?.dt,
+                          suggestion.data?.dt
+                      )
+                    : [],
                 user: req.user,
             });
         } catch (e) {

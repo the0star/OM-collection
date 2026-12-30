@@ -155,3 +155,8 @@ a[data-toggle="collapse"][aria-expanded="false"] .bi.bi-chevron-up {
 .dark-theme .skills {
     background: var(--secondary-bg);
 }
+
+/* Fade the reward picture behind a "Fill it in" link, so it can be read */
+div:has(+ .dt-node > .fill-in) img {
+    opacity: 0.2 !important;
+}

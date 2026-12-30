@@ -232,6 +232,13 @@ exports.getOthersPending = async function ({ resource, identifier, user }) {
     return pending.find((s) => s.user !== user) || null;
 };
 
+/** The user's own pending suggestion on this card/event, with its data. */
+exports.getOwnPending = async function ({ resource, identifier, user }) {
+    const pending = await findPending(resource, identifier);
+    const own = pending.find((s) => s.user === user);
+    return own ? await exports.getSuggestionById(own._id) : null;
+};
+
 function getResource(resource, identifier) {
     return resource === "card"
         ? cardService.getCard({ uniqueName: identifier })
@@ -275,10 +282,33 @@ exports.assertCanSave = async function ({
     return current;
 };
 
+/**
+ * A card edit by anyone but an admin, without what only admins may change.
+ * Refuses edits that change a reward that was already filled in.
+ */
+exports.limitToNonAdmin = function (current, cardData) {
+    const refuse = (message) => {
+        throw new SuggestionError(
+            SuggestionError.codes.INVALID_PAYLOAD,
+            message
+        );
+    };
+    const data = cardService.withoutAdminChanges(current, cardData);
+    const tree = cardService.reconcileTree(current.dt, data);
+    if (tree.err) refuse(tree.message);
+    const changed = cardService.findChangedReward(current.dt, tree.dt);
+    if (changed) {
+        refuse(
+            `"${changed.reward}" is already filled in, so only admins can change it.`
+        );
+    }
+    return { ...data, dt: tree.dt };
+};
+
 /** Shared checks for submitting or replacing a suggestion. */
 async function prepareSubmission({ user, page, data, version }) {
     const { resource, identifier } = parsePage(page);
-    const body = coerceData(data);
+    let body = coerceData(data);
     assertSafeSubmission(page, body);
     const current = await exports.assertCanSave({
         resource,
@@ -287,14 +317,7 @@ async function prepareSubmission({ user, page, data, version }) {
         version,
     });
     if (resource === "card") {
-        const tree = cardService.reconcileTree(current.dt, body);
-        if (tree.err) {
-            throw new SuggestionError(
-                SuggestionError.codes.INVALID_PAYLOAD,
-                tree.message
-            );
-        }
-        body.dt = tree.dt;
+        body = exports.limitToNonAdmin(current, body);
     }
     return {
         user,

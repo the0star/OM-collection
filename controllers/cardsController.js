@@ -461,7 +461,7 @@ exports.getCardArt = async function (req, res, next) {
 // Admin card management
 exports.getEditCardPage = async function (req, res, next) {
     if (!req.params.card) {
-        return res.render("cardEdit", { title: "Add Card", user: req.user });
+        return res.render("cardAdd", { title: "Add Card", user: req.user });
     }
 
     try {
@@ -473,15 +473,29 @@ exports.getEditCardPage = async function (req, res, next) {
             throw createError(404, (properties = { title: "Card not found" }));
         }
 
+        const version = versionOf(cardData);
+        const page = {
+            resource: "card",
+            identifier: cardData.uniqueName,
+            user: req.user.name,
+        };
+        const [ownPending, othersPending] = await Promise.all([
+            suggestionService.getOwnPending(page),
+            suggestionService.getOthersPending(page),
+        ]);
+
         return res.render("cardEdit", {
             title: "Edit Card: " + cardData.name,
             card: cardData,
-            version: versionOf(cardData),
-            pendingSuggestion: await suggestionService.getOthersPending({
-                resource: "card",
-                identifier: cardData.uniqueName,
-                user: req.user.name,
-            }),
+            version,
+            locked: Boolean(othersPending),
+            // An edit of an older version of the card can't be approved, so
+            // there is no use in continuing it.
+            ownPending:
+                ownPending && ownPending.baseVersion === version
+                    ? ownPending.data
+                    : null,
+            savesDirectly: req.user.isAdmin || userService.isTrusted(req.user),
             user: req.user,
         });
     } catch (e) {
@@ -499,13 +513,21 @@ exports.addNewCard = async function (req, res) {
 };
 
 exports.updateCard = async function (req, res) {
+    let cardData = req.body.cardData;
+    if (!cardData || typeof cardData !== "object") {
+        return res.json({ err: true, message: "Missing card data." });
+    }
+
     try {
-        await suggestionService.assertCanSave({
+        const current = await suggestionService.assertCanSave({
             resource: "card",
             identifier: req.params.card,
             user: req.user.name,
             version: req.body.version,
         });
+        if (!req.user.isAdmin) {
+            cardData = suggestionService.limitToNonAdmin(current, cardData);
+        }
     } catch (e) {
         if (!(e instanceof suggestionService.SuggestionError)) throw e;
         return res.json({ err: true, message: e.message });
@@ -514,7 +536,7 @@ exports.updateCard = async function (req, res) {
     let result = await cardService.updateCard({
         user: req.user.name,
         originalUniqueName: req.params.card,
-        cardData: req.body.cardData,
+        cardData,
     });
 
     if (result.err) {
