@@ -10,6 +10,8 @@ dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
+const { versionOf } = require("../services/contentVersion");
+const suggestionService = require("../services/suggestionService");
 const eventService = require("../services/eventService");
 const cardService = require("../services/cardService");
 const miscController = require("../controllers/miscController");
@@ -238,6 +240,12 @@ exports.deleteEvent = async function (req, res, next) {
 exports.updateEvent = async function (req, res) {
     try {
         let eventName = decodeURIComponent(req.params.event.replace(/_/g, " "));
+        await suggestionService.assertCanSave({
+            resource: "event",
+            identifier: eventName,
+            user: req.user.name,
+            version: req.body.version,
+        });
         let result = await eventService.updateEvent(
             eventName,
             req.body.data,
@@ -247,8 +255,15 @@ exports.updateEvent = async function (req, res) {
         miscController.notifyAdmin(
             `Event updated. \`\`${req.user.name}\`\` just updated: \`\`${eventName}\`\`.`
         );
-        return res.json(result);
+        // The editor stays on the page, so it needs the new version.
+        const saved = await eventService.getEvent({
+            "name.en": req.body.data.name.en,
+        });
+        return res.json({ ...result, version: versionOf(saved) });
     } catch (e) {
+        if (e instanceof suggestionService.SuggestionError) {
+            return res.json({ err: true, message: e.message });
+        }
         Sentry.captureException(e);
         return res.json({ err: true, message: e.message });
     }
@@ -264,6 +279,12 @@ exports.getEditEventPage = async function (req, res, next) {
             title: "Edit Event",
             description: ":)",
             data: data,
+            version: versionOf(data),
+            pendingSuggestion: await suggestionService.getOthersPending({
+                resource: "event",
+                identifier: data.name.en,
+                user: req.user.name,
+            }),
             user: req.user,
         });
     } catch (e) {

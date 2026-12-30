@@ -13,6 +13,11 @@ const {
 
 const skillCharge = require("../staticData/skills.json");
 
+exports.findSwappedNodes = require("../public/javascripts/findSwappedNodes");
+
+// Checked by reconcileTree too, so a bad type is refused before the review.
+const NODE_TYPES = Cards.schema.path("dt").schema.path("type").enumValues;
+
 exports.getCards = async function (query = {}, returnVal = {}) {
     return await Cards.find(query, returnVal).sort({ number: -1 });
 };
@@ -421,55 +426,131 @@ exports.findSkills = async function (keyword, user, owned) {
 };
 
 /**
- * Verify that a candidate card payload preserves the existing reward-tree
- * ("dt") structure: every node from the saved card must reappear in the
- * incoming data with a matching _id (the suggester is allowed to leave
- * _id blank, in which case we copy it forward).
+ * Match a submitted tree to the card's current one by node id, so names and
+ * types can be corrected and two nodes can share a name.
  *
- * Returns { err: null } on success or { err: true, message } on a
- * structural mismatch. Mutates `data.dt` in place to fill in missing _ids.
+ * Users' collections refer to nodes by id, so a missing node is an error
+ * unless its id is listed in `data.removedNodes`.
  *
- * Lives here (not in cardsController) so that any layer can call it
- * without controllers depending on other controllers.
+ * Returns { err, message } or { err: null, dt, removed }.
  */
-exports.isVerifiedTreeData = async function (name, data) {
-    try {
-        let card = await exports.getCard({ uniqueName: name });
-
-        if (!card || !card.dt || card.dt.length === 0) {
-            return { err: null };
-        }
-
-        for (const node of card.dt) {
-            if (node.reward === "???") {
-                continue;
-            }
-
-            // newNode = same node reward in new data
-            let newNode = data.dt.find(
-                (element) =>
-                    element.reward === node.reward && element.type === node.type
-            );
-
-            if (!newNode) {
-                return { err: true, message: node.reward + " is removed." };
-            }
-
-            if (!newNode._id) {
-                newNode._id = node._id;
-            } else if (newNode._id && newNode._id != node._id) {
-                return {
-                    err: true,
-                    message: node.reward + " has mismatched id.",
-                };
-            }
-        }
-
-        return { err: null };
-    } catch (e) {
-        Sentry.captureException(e);
-        return { err: true, message: e.message };
+exports.reconcileTree = function (currentTree, data) {
+    const fail = (message) => ({ err: true, message });
+    const current = new Map(
+        (currentTree || []).map((node) => [String(node._id), node])
+    );
+    const submitted = data.dt || [];
+    if (
+        !Array.isArray(submitted) ||
+        submitted.some((node) => !node || typeof node !== "object")
+    ) {
+        return fail("The card tree is invalid.");
     }
+    if (submitted.filter((node) => node.type === "flower").length > 1) {
+        return fail("A card can only have one Devil's Flower.");
+    }
+
+    const used = new Set();
+    for (const node of submitted) {
+        if (!node.reward || !node.type) {
+            return fail("Every tree node needs a name and a type.");
+        }
+        if (!NODE_TYPES.includes(node.type)) {
+            return fail(`"${node.reward}" has an unknown type.`);
+        }
+        if (!node._id) continue;
+        const id = String(node._id);
+        if (!current.has(id)) {
+            return fail(
+                `"${node.reward}" has an id that isn't in this card's tree.`
+            );
+        }
+        if (used.has(id)) {
+            return fail(`"${node.reward}" has the same id as another node.`);
+        }
+        used.add(id);
+    }
+
+    const removedIds = new Set([].concat(data.removedNodes || []).map(String));
+    const unused = (id) => !used.has(id) && !removedIds.has(id);
+
+    // A node without an id is new, unless it's one we have that was sent
+    // without its id (e.g. in older suggestions).
+    const dt = submitted.map((node) => {
+        if (node._id) return node;
+        const newNode = { ...node };
+        delete newNode._id;
+        const match = [...current].find(
+            ([id, old]) =>
+                unused(id) &&
+                old.type === node.type &&
+                (old.type === "flower" || old.reward === node.reward)
+        );
+        if (!match) return newNode;
+        used.add(match[0]);
+        return { ...newNode, _id: match[0] };
+    });
+
+    const missing = [...current].find(([id]) => unused(id));
+    if (missing) {
+        return fail(
+            `"${missing[1].reward}" is missing from the tree. To delete a node, use its "Remove node" button.`
+        );
+    }
+    return {
+        err: null,
+        dt,
+        removed: [...current.keys()].filter((id) => !used.has(id)),
+    };
+};
+
+/**
+ * The first node whose known reward an edit changes, if any. Users' unlocked
+ * nodes are saved by id, so a known reward must stay with its id.
+ */
+exports.findChangedReward = function (currentTree, newTree) {
+    const edited = new Map(newTree.map((node) => [String(node._id), node]));
+    return currentTree.find((node) => {
+        const to = edited.get(String(node._id));
+        if (!to || node.reward.startsWith("?")) return false;
+        return (
+            node.reward !== to.reward ||
+            node.type !== to.type ||
+            (node.count && node.count !== Number(to.count))
+        );
+    });
+};
+
+// Everything an edit can change, besides the tree. Other keys are ignored:
+// something like `$unset` would be run by MongoDB.
+const EDITABLE_FIELDS = [
+    "name",
+    "uniqueName",
+    "ja_name",
+    "source",
+    "type",
+    "rarity",
+    "attribute",
+    "characters",
+    "strength",
+    "skills",
+    "animation",
+    "number",
+];
+
+// What identifies a card. Everyone else only fills in or corrects its details.
+const ADMIN_ONLY_FIELDS = ["name", "uniqueName", "number", "type", "rarity"];
+
+/**
+ * A non-admin's edit without the parts only admins may change. The edit page
+ * already hides those, but a request can be sent without it. Dropping
+ * `removedNodes` makes reconcileTree refuse an edit that leaves out a node.
+ */
+exports.withoutAdminChanges = function (current, cardData) {
+    const allowed = { ...cardData };
+    ADMIN_ONLY_FIELDS.forEach((field) => (allowed[field] = current[field]));
+    delete allowed.removedNodes;
+    return allowed;
 };
 
 exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
@@ -482,10 +563,23 @@ exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
             return { err: true, message: UNSAFE_TEXT_MESSAGE };
         }
 
+        const current = await exports.getCard({
+            uniqueName: originalUniqueName,
+        });
+        if (!current) {
+            return { err: true, message: "Card not found." };
+        }
+        const tree = exports.reconcileTree(current.dt, cardData);
+        if (tree.err) return tree;
+
+        const changes = { dt: tree.dt };
+        EDITABLE_FIELDS.forEach((field) => {
+            if (cardData[field] !== undefined) changes[field] = cardData[field];
+        });
         const card = await Cards.findOneAndUpdate(
             { uniqueName: originalUniqueName },
-            cardData,
-            { returnDocument: "after" }
+            changes,
+            { returnDocument: "after", runValidators: true }
         );
         if (!card) {
             return { err: true, message: "Card not found." };
@@ -498,6 +592,9 @@ exports.updateCard = async function ({ user, originalUniqueName, cardData }) {
                 originalUniqueName,
                 newUniqueName
             );
+        }
+        if (tree.removed.length > 0) {
+            await userService.removeNodesFromCollections(tree.removed);
         }
 
         await Revisions.create({

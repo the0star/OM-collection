@@ -78,7 +78,11 @@ block content
 					padding: 1rem;
 				}
 			}
+		if pendingSuggestion
+			div.card.card-body.text-center.mb-3: h5.m-0 Karasu is behind in reviewing edits. Please check back later. Thank you!
 		div.card.shadow
+			if pendingSuggestion
+				div.w-100.h-100.rounded(style="position:absolute;background:rgba(var(--body-bg-rgb),.8);z-index:10;")
 			div.card-body
 				form#info
 					div.form-row
@@ -215,7 +219,7 @@ block content
 					</div>
 				</div>
 				hr
-				button#submit.btn.btn-primary.mr-2 Submit Change
+				button#submit.btn.btn-primary.mr-2(data-version=version) Submit Change
 				span#cd
 
 			template#rewardTemplate
@@ -229,7 +233,13 @@ block content
 
 			template#locked-stages
 				+lockedStageEntry()
-	if isMod
+	if pendingSuggestion
+		script.
+			function saveChanges(e) {
+				e.preventDefault();
+				showAlert("danger", "Action not allowed!");
+			}
+	else if isMod
 		script.
 			function saveChanges(e) {
 				e.preventDefault();
@@ -239,13 +249,14 @@ block content
 				sendRequest();
 			}
 			function sendRequest() {
-				$.post(location.pathname, { data: prepareEventData() }).done(
+				$.post(location.pathname, { data: prepareEventData(), version: $("#submit").attr("data-version") }).done(
 					function(result) {
 						if (result.err) {
 							showAlert("danger", result.message);
 							return;
 						}
 						showAlert("success", result.message);
+						if (result.version) $("#submit").attr("data-version", result.version);
 					}
 				);
 			}
@@ -323,6 +334,7 @@ block content
 					data: {
 						originalData: originalData,
 						data: newData,
+						version: $("#submit").attr("data-version"),
 						page: location.pathname.replace("/edit", '')
 					}
 				}).done(function() {
@@ -344,7 +356,8 @@ block content
 				$("#duplicatePendingModal").modal("hide");
 				$.post("/suggestion/replace", {
 					page: location.pathname.replace("/edit", ''),
-					data: pendingNewData
+					data: pendingNewData,
+					version: $("#submit").attr("data-version")
 				}).done(function() {
 					pendingNewData = null;
 					$("#suggestionModal").modal("show");

@@ -6,6 +6,7 @@ const miscController = require("../controllers/miscController");
 const cardService = require("../services/cardService");
 const eventService = require("../services/eventService");
 const userService = require("../services/userService");
+const { versionOf } = require("../services/contentVersion");
 const suggestionService = require("../services/suggestionService");
 const { cardArtURL } = require("../config/site");
 
@@ -460,7 +461,7 @@ exports.getCardArt = async function (req, res, next) {
 // Admin card management
 exports.getEditCardPage = async function (req, res, next) {
     if (!req.params.card) {
-        return res.render("cardEdit", { title: "Add Card", user: req.user });
+        return res.render("cardAdd", { title: "Add Card", user: req.user });
     }
 
     try {
@@ -472,14 +473,29 @@ exports.getEditCardPage = async function (req, res, next) {
             throw createError(404, (properties = { title: "Card not found" }));
         }
 
+        const version = versionOf(cardData);
+        const page = {
+            resource: "card",
+            identifier: cardData.uniqueName,
+            user: req.user.name,
+        };
+        const [ownPending, othersPending] = await Promise.all([
+            suggestionService.getOwnPending(page),
+            suggestionService.getOthersPending(page),
+        ]);
+
         return res.render("cardEdit", {
             title: "Edit Card: " + cardData.name,
             card: cardData,
-            pendingSuggestion: await suggestionService.getSuggestion({
-                status: "pending",
-                page: "/card/" + cardData.uniqueName,
-                user: { $ne: req.user.name },
-            }),
+            version,
+            locked: Boolean(othersPending),
+            // An edit of an older version of the card can't be approved, so
+            // there is no use in continuing it.
+            ownPending:
+                ownPending && ownPending.baseVersion === version
+                    ? ownPending.data
+                    : null,
+            savesDirectly: req.user.isAdmin || userService.isTrusted(req.user),
             user: req.user,
         });
     } catch (e) {
@@ -497,18 +513,30 @@ exports.addNewCard = async function (req, res) {
 };
 
 exports.updateCard = async function (req, res) {
-    let verifyTree = await cardService.isVerifiedTreeData(
-        req.params.card,
-        req.body.cardData
-    );
-    if (verifyTree.err) {
-        return res.json({ err: true, message: verifyTree.message });
+    let cardData = req.body.cardData;
+    if (!cardData || typeof cardData !== "object") {
+        return res.json({ err: true, message: "Missing card data." });
+    }
+
+    try {
+        const current = await suggestionService.assertCanSave({
+            resource: "card",
+            identifier: req.params.card,
+            user: req.user.name,
+            version: req.body.version,
+        });
+        if (!req.user.isAdmin) {
+            cardData = suggestionService.limitToNonAdmin(current, cardData);
+        }
+    } catch (e) {
+        if (!(e instanceof suggestionService.SuggestionError)) throw e;
+        return res.json({ err: true, message: e.message });
     }
 
     let result = await cardService.updateCard({
         user: req.user.name,
         originalUniqueName: req.params.card,
-        cardData: req.body.cardData,
+        cardData,
     });
 
     if (result.err) {
@@ -685,10 +713,6 @@ function formatPipeline2(query) {
 
     return pipeline;
 }
-
-// isVerifiedTreeData moved to services/cardService.js so non-controller
-// callers (e.g. suggestionService) can use it without controller-to-
-// controller coupling. Call cardService.isVerifiedTreeData(name, data).
 
 // TODO: use vue
 exports.getIconPage = async function (req, res, next) {

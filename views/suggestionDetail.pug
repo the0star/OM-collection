@@ -31,7 +31,7 @@ block content
         });
       }
       originalFile.dt = sortByGrimm(originalFile.dt);
-      newFile.dt = sortByGrimm(newFile.dt);
+      newFile.dt = sortByGrimm(newFile.dt || []);
   div.container
     h1 Suggestion: #{title}
     div.card.mb-3
@@ -48,6 +48,17 @@ block content
           |
           |
           span.font-weight-bold(class=(suggestion.status))= suggestion.status
+
+        if swappedNodes.length > 0
+          div.alert.alert-warning(role="alert" style="z-index:0!important;")
+            b Possible node swap
+            p.mb-1 These look like different nodes now. People who unlocked the old one would have the new one marked as unlocked.
+            ul.mb-0
+              each swap in swappedNodes
+                li
+                  | #{swap.from.reward} (#{swap.from.type}, #{swap.from.grimmCost} Grimm) →
+                  = " "
+                  b #{swap.to.reward} (#{swap.to.type}, #{swap.to.grimmCost || "???"} Grimm)
 
         div.row.text-center.font-weight-bold
           div.col-6: p Current

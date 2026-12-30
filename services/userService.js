@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Sentry = require("@sentry/node");
 const suggestionService = require("../services/suggestionService");
 const { escapeRegExp } = require("./inputSafety");
@@ -12,6 +13,13 @@ function usernameRegExp(username) {
     if (typeof username !== "string" || !username) return null;
     return new RegExp("^" + escapeRegExp(username) + "$", "i");
 }
+
+/** Trusted contributors save edits directly, without a review. */
+exports.isTrusted = function (user) {
+    return (user.supportStatus || []).some(
+        (badge) => badge.name === "trustedContributor"
+    );
+};
 
 exports.getUser = async function (username) {
     const usernameRegexp = usernameRegExp(username);
@@ -494,6 +502,15 @@ const getCardCountInCollections = function (card, collection) {
     let countCondition = {};
     countCondition[`cards.${collection}`] = card;
     return Users.countDocuments(countCondition);
+};
+
+/** Forget deleted tree nodes. Ids are stored as strings or ObjectIds. */
+exports.removeNodesFromCollections = async function (ids) {
+    const stored = ids.flatMap((id) => [id, new mongoose.Types.ObjectId(id)]);
+    await Users.updateMany(
+        { tree: { $in: stored } },
+        { $pull: { tree: { $in: stored } } }
+    );
 };
 
 exports.renameCardInCollections = function (oldName, newName) {

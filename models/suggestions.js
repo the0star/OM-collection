@@ -23,6 +23,10 @@ const suggestionSchema = new mongoose.Schema(
         // stored as Mixed so we skip the parse/stringify round-trip.
         data: { type: mongoose.Schema.Types.Mixed, required: true },
 
+        // contentVersion of the card/event this edit was based on. Missing on
+        // older records.
+        baseVersion: { type: String },
+
         status: {
             type: String,
             required: true,

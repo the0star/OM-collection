@@ -80,10 +80,26 @@ exports.getSignupPage = function (req, res) {
 
 /** */
 
-exports.authenticate = passport.authenticate("local", {
-    failureRedirect: "/login",
-    failureFlash: true,
-});
+/**
+ * Where to go after logging in: the edit page the user came from (?next=), or
+ * the homepage. Anyone can make a login link, so accept only edit pages here.
+ */
+function getNextPage(req) {
+    const next = req.query.next;
+    return typeof next === "string" &&
+        /^\/card\/[^/\\?#\s]+\/edit(#[\w-]*)?$/.test(next)
+        ? next
+        : "/";
+}
+
+exports.authenticate = function (req, res, next) {
+    const page = getNextPage(req);
+    return passport.authenticate("local", {
+        failureRedirect:
+            page === "/" ? "/login" : `/login?next=${encodeURIComponent(page)}`,
+        failureFlash: true,
+    })(req, res, next);
+};
 
 exports.login = async function (req, res) {
     if (req.user) {
@@ -99,7 +115,7 @@ exports.login = async function (req, res) {
 
             user.info.lastLogin = new Date();
             await user.save();
-            return res.redirect("/");
+            return res.redirect(getNextPage(req));
         } catch (err) {
             console.error("Error updating lastLogin or finding user:", err);
             req.flash("message", "An error occurred during login.");
@@ -278,10 +294,7 @@ exports.canEdit = function (type = "regular") {
 
         if (type === "trusted") {
             const isAdmin = req.user.type === "Admin";
-            const isTrusted = badges.some(
-                (badge) => badge.name === "trustedContributor"
-            );
-            if (!isAdmin && !isTrusted) {
+            if (!isAdmin && !userService.isTrusted(req.user)) {
                 return next(
                     createError(403, {
                         errorMessage:

@@ -39,6 +39,11 @@ function handleServiceError(e, _req, res, next) {
                     message: e.message,
                     existing: e.existing,
                 });
+            case SuggestionError.codes.PAGE_LOCKED:
+            case SuggestionError.codes.OUTDATED:
+                return res
+                    .status(409)
+                    .json({ ok: false, code: e.code, message: e.message });
             case SuggestionError.codes.INVALID_PAYLOAD:
             case SuggestionError.codes.INVALID_RESOURCE:
                 return res
@@ -104,10 +109,19 @@ exports.getSuggestionPage = [
                 req.params.id
             );
             const originalFile = await loadOriginalResource(suggestion);
+            const isPendingCard =
+                suggestion.resource === "card" &&
+                suggestion.status === "pending";
             return res.render("suggestionDetail", {
                 title: req.params.id,
                 originalFile: originalFile,
                 suggestion: suggestion,
+                swappedNodes: isPendingCard
+                    ? cardService.findSwappedNodes(
+                          originalFile?.dt,
+                          suggestion.data?.dt
+                      )
+                    : [],
                 user: req.user,
             });
         } catch (e) {
@@ -149,6 +163,9 @@ const submitValidators = [
         .matches(/^\/(card|event)\/.+/)
         .withMessage("Invalid suggestion page"),
     body("data").isString().notEmpty().withMessage("Missing edit data"),
+    body("version")
+        .isString()
+        .withMessage("Please reload the page and try again."),
 ];
 
 exports.addSuggestion = [
@@ -168,6 +185,7 @@ exports.addSuggestion = [
                 user: req.user.name,
                 page: req.body.page,
                 data: req.body.data,
+                version: req.body.version,
             });
             miscController.notifyAdmin(
                 `New suggestion from \`\`${discordSafe(req.user.name)}\`\` on ` +
@@ -203,6 +221,7 @@ exports.replaceSuggestion = [
                 user: req.user.name,
                 page: req.body.page,
                 data: req.body.data,
+                version: req.body.version,
             });
             return res.json({
                 ok: true,

@@ -1,0 +1,144 @@
+extends layout
+
+block scripts
+	script(src="/dist/js/cardAdd.js")
+
+mixin skillTemplate(skill = { skillType: '', title: '', description: '' })
+	form.form-row
+		div.form-group.col-12.col-md-6
+			label Title
+			input.form-control(type="text" name="title" value=skill.title)
+		div.form-group.col-12.col-md-6
+			label Type
+			input.form-control(type="text" name="skillType" value=skill.skillType readonly)
+		div.form-group.col-12
+			label Description
+			textarea.form-control(name="description")= skill.description
+
+block content
+	div.container
+		h1= title
+		div.card.mb-4
+			div.card-body
+				ul#cardTab.nav.nav-tabs(role="tablist")
+					<li class="nav-item" role="presentation">
+						<a class="nav-link active" id="general-tab" data-toggle="tab" href="#general" role="tab" aria-controls="general" aria-selected="true">General</a>
+					</li>
+					<li class="nav-item" role="presentation">
+						<a class="nav-link" id="strength-tab" data-toggle="tab" href="#strength" role="tab" aria-controls="strength" aria-selected="false">Strength</a>
+					</li>
+					<li class="nav-item" role="presentation">
+						<a class="nav-link" id="skills-tab" data-toggle="tab" href="#skills" role="tab" aria-controls="skills" aria-selected="false">Skills</a>
+					</li>
+					<li class="nav-item" role="presentation">
+						<a class="nav-link" id="animation-tab" data-toggle="tab" href="#animation" role="tab" aria-controls="animation" aria-selected="false">UR+ Animation</a>
+					</li>
+				div#cardTabContent.tab-content.py-3.px-md-3
+					div#general.tab-pane.fade.show.active(role="tabpanel" aria-labelledby="general-tab")
+						form.form-row
+							div.form-group.col-12.col-md-6
+								label(for="name") Name
+								input(class='form-control' type="text" id="name" name="name" value='')
+							div.form-group.col-12.col-md-6
+								label(for="ja_name") Japanese Name
+								input(class='form-control' type="text" id="ja_name" name="ja_name" value='???')
+							div(class='form-group col-12'+(user.isAdmin?'':" d-none"))
+								label(for="uniqueName") Unique name
+								input(class='form-control' type="text" id="uniqueName" name="uniqueName" value='')
+								small(class='form-text text-muted') Must use underscore instead of spaces, can't use \/:*?"<>|
+							div.col-12
+								label How to get
+								div.form-inline
+									div#source
+										input(class="form-control" type="text" value="???")
+									button#removeEvent.btn.text-primary(type="button" data-target="#source") &minus;
+									button#addEvent.btn.text-primary(type="button" data-target="#source") &plus;
+								p.small.text-muted Example lesson source: Hard (3-13, 3-14, 3-15)
+							div.form-group.col-12
+								label(for="type") Type
+								select(class='custom-select' id="type" name="type")
+									option(value='Demon' selected) Demon
+									option(value='Memory') Memory
+							div.form-group.col-12
+								label(for="rarity") Rarity
+								select(class='custom-select' id="rarity" name="rarity")
+									option(value='N' selected) N
+									option(value='R') R
+									option(value='SR') SR
+									option(value='SSR') SSR
+									option(value='UR') UR
+									option(value='UR+') UR+
+							div.form-group.col-12
+								label(for="attribute") Attribute
+								select(class='custom-select' id="attribute" name="attribute")
+									option(value='Pride' selected) Pride
+									option(value='Greed') Greed
+									option(value='Envy') Envy
+									option(value='Wrath') Wrath
+									option(value='Lust') Lust
+									option(value='Gluttony') Gluttony
+									option(value='Sloth') Sloth
+							div.form-group.col-12
+								label Characters
+								each character in ALL_CHARACTERS
+									div.custom-control.custom-checkbox
+										input.custom-control-input(id=character type="checkbox" name="characters" value=character)
+										label.custom-control-label(for=character)= character
+							div(class='form-group col-12'+(user.isAdmin?'':" d-none"))
+								label(for="number") Number
+								input(class='form-control' type="text" id="number" name="number" value='')
+					div#strength.tab-pane.fade(role="tabpanel" aria-labelledby="strength-tab")
+						form
+							div.table-responsive-lg
+								table.table
+									thead
+										tr
+											th(scope="col")
+											th(scope="col" style="min-width:128px;") Min
+											th(scope="col" style="min-width:128px;") Max
+											th(scope="col" style="min-width:128px;") Full devil's tree unlocked
+									tbody
+										each attribute in ["pride", "greed", "envy", "wrath", "lust", "gluttony", "sloth"]
+											tr
+												th(scope="row")= t(attribute.charAt(0).toUpperCase() + attribute.slice(1))
+												td
+													input.form-control(type="number" name=attribute value=0)
+												td
+													input.form-control(type="number" name=attribute value=0)
+												td
+													input.form-control(type="number" name=attribute value=0)
+					div#skills.tab-pane.fade(role="tabpanel" aria-labelledby="skills-tab")
+						div.alert.alert-info(style="z-index:0!important;")
+							strong Important!!
+							br
+							p Skills here must be LV.1/10 <u>and</u> descriptions must be exactly same as in-game, down to every capitalization and decimal place. Small mistake here will lead to wrong result when searching by skills. Please be careful. Thank you!
+							p.mb-0 Exception: Please remove "Effect: " at the beginning of Special Skill descriptions, but everything else must be exact same as in-game.
+						+skillTemplate({ skillType: "Special Skill", title: '', description: '' })
+						+skillTemplate({ skillType: "Ability", title: '', description: '' })
+						+skillTemplate({ skillType: "Auto Skill", title: '', description: '' })
+					div#animation.tab-pane.fade(role="tabpanel" aria-labelledby="animation-tab")
+						div.custom-control.custom-radio.mb-2
+							input.custom-control-input(type="radio" name="animationType" id="inlineRadio1" value="" checked)
+							label.custom-control-label(for="inlineRadio1") n/a
+						div.custom-control.custom-radio.mb-2
+							input.custom-control-input(type="radio" name="animationType" id="inlineRadio2" value="battle")
+							label.custom-control-label(for="inlineRadio2") dance battle/skills animation
+						div.custom-control.custom-radio
+							input.custom-control-input(type="radio" name="animationType" id="inlineRadio3" value="homescreen")
+							label.custom-control-label(for="inlineRadio3") homescreen/moving picture
+				button#submit.btn.btn-primary.mr-2(type="submit") Save
+
+	style.
+		@media screen and (max-width: 720px) {
+			body {
+				background: var(--body-bg) !important;
+			}
+			.card {
+				box-shadow: none !important;
+				background: transparent !important;
+			}
+			.card-body {
+				padding: 0 !important;
+				margin: 0 !important;
+			}
+		}
